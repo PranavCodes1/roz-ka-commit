@@ -1,0 +1,290 @@
+// Public challenge browser and approved-contributor actions.
+import { supabase, configError } from './db.js';
+import { $, esc, emptyHtml, errorHtml, loadingHtml } from './ui.js';
+
+const state = { session: null, profile: null, challenges: [], memberships: [], teams: [], results: [], directory: [], ownedChallengeIds: new Set() };
+const byId = (id) => document.getElementById(id);
+const message = (id, kind, text) => { byId(id).innerHTML = `<div class="alert alert-${kind} py-2 small mb-0" role="status">${esc(text)}</div>`; };
+const pageMessage = (kind, text) => { byId('pageAlert').innerHTML = `<div class="alert alert-${kind} mb-0" role="status">${esc(text)}</div>`; };
+const when = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+const within = (c) => Date.now() >= new Date(c.starts_at).getTime() && Date.now() <= new Date(c.ends_at).getTime();
+const notEnded = (c) => Date.now() <= new Date(c.ends_at).getTime();
+
+function updateFormatFields() {
+  const squad = byId('challengeFormat').value === 'squad';
+  byId('squadMinWrap').classList.toggle('d-none', !squad);
+  byId('squadMaxWrap').classList.toggle('d-none', !squad);
+}
+
+async function loadAccount(session) {
+  state.session = session;
+  state.profile = null;
+  state.memberships = [];
+  state.teams = [];
+  state.directory = [];
+  state.ownedChallengeIds = new Set();
+  byId('createChallenge').classList.add('d-none');
+  byId('xpSummary').classList.add('d-none');
+  byId('accountPrompt').classList.toggle('d-none', !!session);
+  if (!session) {
+    byId('accountPromptText').textContent = 'Browse public challenges without signing in.';
+    byId('myInvitations').innerHTML = `<div class="col-12">${emptyHtml('Sign in with an approved contributor account to view invitations.', 'bi-envelope')}</div>`;
+    return;
+  }
+
+  const { data: profile, error } = await supabase.from('contributor_profiles')
+    .select('display_name, approval_status').eq('user_id', session.user.id).maybeSingle();
+  if (error || !profile) {
+    byId('myInvitations').innerHTML = `<div class="col-12">${errorHtml('Could not read account approval status. Apply the account migration: ' + (error?.message || 'profile missing'))}</div>`;
+    return;
+  }
+  state.profile = profile;
+  if (profile.approval_status !== 'approved') {
+    const copy = profile.approval_status === 'pending'
+      ? 'Your account is waiting for administrator approval. Challenges remain browseable while you wait.'
+      : `Your account status is ${profile.approval_status}. Challenge participation is unavailable.`;
+    byId('myInvitations').innerHTML = `<div class="col-12"><div class="alert alert-warning mb-0">${esc(copy)}</div></div>`;
+    return;
+  }
+  byId('createChallenge').classList.remove('d-none');
+  const [{ data: memberships, error: membershipError }, { data: directory, error: directoryError }, { data: xpRows }, { data: badges }, { data: ownedIds }] = await Promise.all([
+    supabase.from('challenge_team_members').select('id,challenge_id,team_id,member_role,membership_status')
+      .eq('user_id', session.user.id).in('membership_status', ['invited', 'accepted']),
+    supabase.rpc('rkc_approved_contributors'),
+    supabase.from('xp_events').select('xp_delta').eq('user_id', session.user.id),
+    supabase.from('user_badges').select('badge_key,badge_catalog(name,icon)').eq('user_id', session.user.id),
+    supabase.rpc('rkc_my_challenge_ids'),
+  ]);
+  if (membershipError) {
+    byId('myInvitations').innerHTML = `<div class="col-12">${errorHtml('Could not load challenge memberships: ' + membershipError.message)}</div>`;
+  } else {
+    state.memberships = memberships || [];
+  }
+  if (directoryError) {
+    pageMessage('warning', 'The approved-contributor directory is unavailable. Apply the challenge migration before inviting teammates.');
+  } else {
+    state.directory = (directory || []).filter((p) => p.user_id !== session.user.id);
+  }
+  state.ownedChallengeIds = new Set(ownedIds || []);
+  const totalXp = Math.max(0, (xpRows || []).reduce((sum, row) => sum + row.xp_delta, 0));
+  byId('xpSummary').classList.remove('d-none');
+  const earnedBadges = (badges || []).map((row) => row.badge_catalog).filter(Boolean);
+  byId('xpSummary').innerHTML = `<div><span class="badge rounded-pill text-bg-warning"><i class="bi bi-lightning-charge-fill me-1"></i>${totalXp} XP</span><span class="small text-body-secondary ms-2">Level ${Math.floor(totalXp / 100) + 1}</span></div><div class="d-flex gap-1 flex-wrap mt-2">${earnedBadges.length ? earnedBadges.map((badge) => `<span class="badge text-bg-light border" title="Challenge achievement">${esc(badge.icon)} ${esc(badge.name)}</span>`).join('') : '<span class="small text-body-secondary">No challenge badges yet</span>'}</div>`;
+}
+
+async function loadChallengeRows() {
+  byId('challengeList').innerHTML = `<div class="col-12">${loadingHtml('Loading public challenges…')}</div>`;
+  const publicQuery = supabase.from('challenges')
+    .select('id,title,description,format,visibility,origin,status,starts_at,ends_at,min_team_size,max_team_size,completion_bonus_xp')
+    .eq('visibility', 'public').in('status', ['open', 'active', 'completed']).order('starts_at');
+  const privateQuery = state.session
+    ? supabase.from('challenges')
+      .select('id,title,description,format,visibility,origin,status,starts_at,ends_at,min_team_size,max_team_size,completion_bonus_xp')
+      .eq('visibility', 'invite_only')
+      .in('status', ['open', 'active', 'completed']).order('starts_at')
+    : Promise.resolve({ data: [], error: null });
+  const ownedQuery = state.ownedChallengeIds.size
+    ? supabase.from('challenges')
+      .select('id,title,description,format,visibility,origin,status,starts_at,ends_at,min_team_size,max_team_size,completion_bonus_xp')
+      .in('id', [...state.ownedChallengeIds])
+    : Promise.resolve({ data: [], error: null });
+  const [{ data, error }, { data: privateChallenges, error: privateError }, { data: ownedChallenges, error: ownedError }] = await Promise.all([publicQuery, privateQuery, ownedQuery]);
+  if (error || privateError || ownedError) {
+    byId('challengeList').innerHTML = `<div class="col-12">${errorHtml('Could not load challenges. Apply supabase/migrations/20261213_challenges.sql after the account migration. ' + (error || privateError || ownedError).message)}</div>`;
+    return false;
+  }
+  state.challenges = [...new Map([...(data || []), ...(privateChallenges || []), ...(ownedChallenges || [])].map((c) => [c.id, c])).values()];
+  if (!state.challenges.length) {
+    byId('challengeList').innerHTML = `<div class="col-12">${emptyHtml('No public challenges are open yet. Approved contributors can submit a challenge for admin review.', 'bi-flag')}</div>`;
+    return false;
+  }
+  const ids = state.challenges.map((c) => c.id);
+  const [teamResult, scoreResult] = await Promise.all([
+    supabase.from('challenge_teams').select('id,challenge_id,name').in('challenge_id', ids),
+    supabase.from('challenge_results').select('challenge_id,team_id,score,final_rank').in('challenge_id', ids),
+  ]);
+  if (teamResult.error || scoreResult.error) {
+    byId('challengeList').innerHTML = `<div class="col-12">${errorHtml((teamResult.error || scoreResult.error).message)}</div>`;
+    return false;
+  }
+  state.teams = teamResult.data || [];
+  state.results = scoreResult.data || [];
+  renderChallengeCards();
+  return true;
+}
+
+function renderChallengeCards() {
+  const teamById = new Map(state.teams.map((t) => [t.id, t]));
+  const membershipByChallenge = new Map(state.memberships.map((m) => [m.challenge_id, m]));
+  byId('challengeList').innerHTML = state.challenges.map((c) => {
+    const current = membershipByChallenge.get(c.id);
+    const teams = state.teams.filter((t) => t.challenge_id === c.id);
+    const standings = state.results.filter((r) => r.challenge_id === c.id).sort((a, b) => b.score - a.score);
+    const leadingScore = Math.max(1, ...standings.map((r) => r.score));
+    const rows = standings.length ? `<div class="race-board mt-3" aria-label="Challenge standings">${standings.slice(0, 5).map((r, index) => {
+      const team = teamById.get(r.team_id);
+      const progress = Math.max(5, Math.round((r.score / leadingScore) * 100));
+      const place = r.final_rank || index + 1;
+      const medal = place === 1 ? '🥇' : place === 2 ? '🥈' : place === 3 ? '🥉' : '🏎️';
+      return `<div class="race-lane"><div class="d-flex justify-content-between gap-2 small"><span class="text-truncate">${medal} ${esc(team?.name || 'Team')}</span><strong class="num">${r.score} pts</strong></div><div class="race-track"><div class="race-fill" style="width:${progress}%"><span class="race-marker" aria-hidden="true">🏎️</span></div></div></div>`;
+    }).join('')}</div>` : '<p class="small text-body-secondary mt-3 mb-0">Standings appear after reviewed submissions.</p>';
+    let action = '';
+    if (current?.membership_status === 'invited') {
+      action = `<div class="alert alert-info py-2 mt-3 mb-0">You have a team invitation. Respond in My invitations above.</div>`;
+    } else if (!state.profile || state.profile.approval_status !== 'approved') {
+      action = '';
+    } else if (!current && c.status === 'open' && notEnded(c)) {
+      action = c.format === 'solo'
+        ? c.visibility === 'public'
+          ? `<button class="btn btn-sm btn-primary mt-3" data-action="join-solo" data-challenge="${c.id}">Join solo</button>`
+          : state.ownedChallengeIds.has(c.id)
+            ? `<form class="invite-solo-form mt-3 d-flex gap-2" data-challenge="${c.id}"><select class="form-select form-select-sm" name="user_id" required><option value="">Invite an approved contributor…</option>${state.directory.map((p) => `<option value="${esc(p.user_id)}">${esc(p.display_name)}${p.github_username ? ` · @${esc(p.github_username)}` : ''}</option>`).join('')}</select><button class="btn btn-sm btn-outline-primary text-nowrap">Invite solo player</button></form>`
+            : ''
+        : `<form class="create-team-form mt-3 d-flex gap-2" data-challenge="${c.id}"><input class="form-control form-control-sm" name="team_name" maxlength="80" required placeholder="Team name"><button class="btn btn-sm btn-primary text-nowrap">Create team</button></form>`;
+    } else if (current?.membership_status === 'accepted') {
+      const actions = [];
+      if (current.member_role === 'captain' && ['open', 'active'].includes(c.status) && notEnded(c) && c.format !== 'solo') {
+        actions.push(`<form class="invite-form mt-3 d-flex gap-2" data-team="${current.team_id}"><select class="form-select form-select-sm" name="user_id" required><option value="">Invite an approved contributor…</option>${state.directory.map((p) => `<option value="${esc(p.user_id)}">${esc(p.display_name)}${p.github_username ? ` · @${esc(p.github_username)}` : ''}</option>`).join('')}</select><button class="btn btn-sm btn-outline-primary text-nowrap">Invite</button></form>`);
+      }
+      if (c.status === 'active' && within(c)) {
+        actions.push(`<form class="submission-form mt-3" data-team="${current.team_id}"><label class="form-label small">Submit challenge work</label><input class="form-control form-control-sm mb-2" name="title" maxlength="120" minlength="3" required placeholder="Submission title"><textarea class="form-control form-control-sm mb-2" name="details" rows="2" minlength="10" maxlength="5000" required placeholder="What did you build?"></textarea><input class="form-control form-control-sm mb-2" name="evidence_url" type="url" placeholder="Evidence link (optional)"><button class="btn btn-sm btn-primary">Submit for review</button></form>`);
+      }
+      action = actions.join('');
+    }
+    const format = c.format === 'solo' ? 'Solo' : c.format === 'duo' ? 'Duo · 2' : `Squad · ${c.min_team_size}–${c.max_team_size}`;
+    const statusClass = c.status === 'active' ? 'success' : c.status === 'completed' ? 'secondary' : 'primary';
+    return `<div class="col-lg-6"><article class="card h-100 challenge-card"><div class="card-body">
+      <div class="d-flex justify-content-between align-items-start gap-2"><div><div class="d-flex gap-2 align-items-center mb-2"><span class="badge text-bg-${statusClass}">${esc(c.status)}</span><span class="badge text-bg-light border">${esc(format)}</span></div><h3 class="h5 fw-semibold">${esc(c.title)}</h3></div><span class="challenge-flag" aria-hidden="true">🏁</span></div>
+      <p class="text-body-secondary">${esc(c.description)}</p><div class="small text-body-secondary"><i class="bi bi-calendar-event me-1"></i>${esc(when(c.starts_at))} – ${esc(when(c.ends_at))}</div>
+      <div class="small text-body-secondary mt-1"><i class="bi bi-people me-1"></i>${teams.length} team${teams.length === 1 ? '' : 's'} · ${esc(c.origin === 'platform' ? 'RKC challenge' : 'Community challenge')}</div>
+      ${action}${rows}
+    </div></article></div>`;
+  }).join('');
+}
+
+async function loadInvitations() {
+  if (!state.session || state.profile?.approval_status !== 'approved') return;
+  const invited = state.memberships.filter((m) => m.membership_status === 'invited');
+  if (!invited.length) {
+    byId('myInvitations').innerHTML = `<div class="col-12">${emptyHtml('No pending team invitations.', 'bi-envelope-open')}</div>`;
+    return;
+  }
+  const ids = [...new Set(invited.map((m) => m.challenge_id))];
+  const teamIds = [...new Set(invited.map((m) => m.team_id))];
+  const [{ data: challenges }, { data: teams }] = await Promise.all([
+    supabase.from('challenges').select('id,title,format,status').in('id', ids),
+    supabase.from('challenge_teams').select('id,name').in('id', teamIds),
+  ]);
+  const challengeMap = new Map((challenges || []).map((c) => [c.id, c]));
+  const teamMap = new Map((teams || []).map((t) => [t.id, t]));
+  byId('myInvitations').innerHTML = invited.map((m) => {
+    const c = challengeMap.get(m.challenge_id);
+    const t = teamMap.get(m.team_id);
+    return `<div class="col-md-6"><div class="card h-100"><div class="card-body"><h3 class="h6 fw-semibold">${esc(c?.title || 'Challenge invitation')}</h3><p class="small text-body-secondary">Invited to join ${esc(t?.name || 'a team')} · ${esc(c?.format || 'challenge')}</p><div class="d-flex gap-2"><button class="btn btn-sm btn-primary" data-action="respond" data-membership="${m.id}" data-accept="true">Accept</button><button class="btn btn-sm btn-outline-secondary" data-action="respond" data-membership="${m.id}" data-accept="false">Decline</button></div></div></div></div>`;
+  }).join('');
+}
+
+async function refresh() {
+  const hasChallenges = await loadChallengeRows();
+  await loadInvitations();
+  if (hasChallenges) renderChallengeCards();
+}
+
+function showActionError(error) { pageMessage('danger', error?.message || 'The action could not be completed.'); }
+
+byId('challengeFormat').addEventListener('change', updateFormatFields);
+updateFormatFields();
+
+byId('createChallengeForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const format = byId('challengeFormat').value;
+  const min = format === 'squad' ? Number(byId('squadMin').value) : null;
+  const max = format === 'squad' ? Number(byId('squadMax').value) : null;
+  if (format === 'squad' && min > max) { message('createChallengeMessage', 'danger', 'Squad minimum cannot exceed its maximum.'); return; }
+  const button = byId('createChallengeButton');
+  button.disabled = true;
+  const { data, error } = await supabase.rpc('rkc_create_challenge', {
+    p_title: byId('challengeTitle').value.trim(),
+    p_description: byId('challengeDescription').value.trim(),
+    p_format: format,
+    p_visibility: byId('challengeVisibility').value,
+    p_starts_at: new Date(byId('challengeStarts').value).toISOString(),
+    p_ends_at: new Date(byId('challengeEnds').value).toISOString(),
+    p_min_team_size: min,
+    p_max_team_size: max,
+  });
+  button.disabled = false;
+  if (error) { message('createChallengeMessage', 'danger', error.message); return; }
+  message('createChallengeMessage', 'success', `Challenge submitted for administrator review (${String(data).slice(0, 8)}…).`);
+  event.currentTarget.reset();
+  updateFormatFields();
+});
+
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('button[data-action]');
+  if (!button) return;
+  const action = button.dataset.action;
+  button.disabled = true;
+  let result;
+  if (action === 'join-solo') result = await supabase.rpc('rkc_join_solo_challenge', { p_challenge_id: button.dataset.challenge });
+  if (action === 'respond') result = await supabase.rpc('rkc_respond_challenge_invite', {
+    p_membership_id: button.dataset.membership, p_accept: button.dataset.accept === 'true',
+  });
+  if (result?.error) { button.disabled = false; showActionError(result.error); return; }
+  byId('pageAlert').innerHTML = '';
+  await loadAccount(state.session);
+  await refresh();
+});
+
+document.addEventListener('submit', async (event) => {
+  const form = event.target;
+  if (form.matches('.create-team-form')) {
+    event.preventDefault();
+    const button = form.querySelector('button'); button.disabled = true;
+    const { error } = await supabase.rpc('rkc_create_challenge_team', {
+      p_challenge_id: form.dataset.challenge, p_team_name: new FormData(form).get('team_name').trim(),
+    });
+    if (error) { button.disabled = false; showActionError(error); return; }
+  } else if (form.matches('.invite-solo-form')) {
+    event.preventDefault();
+    const button = form.querySelector('button'); button.disabled = true;
+    const { error } = await supabase.rpc('rkc_invite_solo_challenge', {
+      p_challenge_id: form.dataset.challenge, p_invited_user: new FormData(form).get('user_id'),
+    });
+    if (error) { button.disabled = false; showActionError(error); return; }
+  } else if (form.matches('.invite-form')) {
+    event.preventDefault();
+    const button = form.querySelector('button'); button.disabled = true;
+    const { error } = await supabase.rpc('rkc_invite_challenge_member', {
+      p_team_id: form.dataset.team, p_invited_user: new FormData(form).get('user_id'),
+    });
+    if (error) { button.disabled = false; showActionError(error); return; }
+  } else if (form.matches('.submission-form')) {
+    event.preventDefault();
+    const button = form.querySelector('button'); button.disabled = true;
+    const fields = new FormData(form);
+    const { error } = await supabase.rpc('rkc_submit_challenge_work', {
+      p_team_id: form.dataset.team,
+      p_title: fields.get('title').trim(),
+      p_details: fields.get('details').trim(),
+      p_evidence_url: fields.get('evidence_url').trim() || null,
+    });
+    if (error) { button.disabled = false; showActionError(error); return; }
+  } else return;
+  byId('pageAlert').innerHTML = '';
+  await refresh();
+});
+
+byId('refreshChallenges').addEventListener('click', refresh);
+
+if (configError) {
+  byId('pageAlert').innerHTML = errorHtml(configError);
+} else {
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED'].includes(event)) {
+      setTimeout(async () => { await loadAccount(session); await refresh(); }, 0);
+    }
+  });
+  refresh();
+  window.setInterval(() => { if (!document.hidden) refresh(); }, 60_000);
+}
