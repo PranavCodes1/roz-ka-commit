@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Roz Ka Commit — Contributor account</title>
+  <meta name="description" content="Sign in or request a Roz Ka Commit contributor account.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="css/styles.css" rel="stylesheet">
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <nav class="navbar navbar-expand app-nav">
+    <div class="container-xl">
+      <a class="navbar-brand brand" href="./"><span class="brand-mark">RKC</span><span class="brand-name">Roz Ka Commit</span></a>
+      <div class="d-flex align-items-center gap-2">
+        <a class="btn btn-sm btn-ghost" href="./"><i class="bi bi-grid"></i><span class="ms-1">Public leaderboard</span></a>
+        <button class="btn btn-sm btn-ghost btn-icon" id="themeBtn" title="Toggle light/dark theme" aria-label="Toggle theme"><i class="bi bi-circle-half"></i></button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container py-5" style="max-width: 760px">
+    <header class="page-header mb-4">
+      <div><h1 class="page-title">Contributor account</h1><p class="page-sub mb-0">Join the challenge community while the public leaderboard stays open to everyone.</p></div>
+    </header>
+    <div id="pageAlert" class="mb-3" aria-live="polite"></div>
+
+    <section id="authView" class="card">
+      <div class="card-header section-head">
+        <div class="btn-group btn-group-sm segmented" role="tablist" aria-label="Account action">
+          <button class="btn active" id="loginTab" type="button" role="tab" aria-selected="true">Login</button>
+          <button class="btn" id="registerTab" type="button" role="tab" aria-selected="false">Register</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <form id="loginForm" class="account-form" novalidate>
+          <h2 class="h5 fw-semibold mb-3">Welcome back</h2>
+          <div class="mb-3"><label class="form-label" for="loginEmail">Email</label><input class="form-control" id="loginEmail" type="email" autocomplete="email" required></div>
+          <div class="mb-3"><label class="form-label" for="loginPassword">Password</label><input class="form-control" id="loginPassword" type="password" autocomplete="current-password" minlength="8" required></div>
+          <div id="loginMessage" class="mb-3"></div>
+          <button class="btn btn-primary" type="submit" id="loginButton">Login</button>
+        </form>
+
+        <form id="registerForm" class="account-form d-none" novalidate>
+          <h2 class="h5 fw-semibold mb-1">Create contributor account</h2>
+          <p class="small text-body-secondary mb-3">New accounts are reviewed by an RKC administrator before they can join challenges.</p>
+          <div class="mb-3"><label class="form-label" for="registerName">Display name</label><input class="form-control" id="registerName" maxlength="100" autocomplete="name" required></div>
+          <div class="mb-3"><label class="form-label" for="registerGithub">GitHub username</label><div class="input-group"><span class="input-group-text">@</span><input class="form-control font-monospace" id="registerGithub" maxlength="39" autocapitalize="off" spellcheck="false" autocomplete="off" required></div><div class="form-text">This is a profile detail for review. It does not change or claim an existing public leaderboard record.</div></div>
+          <div class="mb-3"><label class="form-label" for="registerEmail">Email</label><input class="form-control" id="registerEmail" type="email" autocomplete="email" required></div>
+          <div class="mb-3"><label class="form-label" for="registerPassword">Password</label><input class="form-control" id="registerPassword" type="password" autocomplete="new-password" minlength="8" required><div class="form-text">Use at least 8 characters.</div></div>
+          <div id="registerMessage" class="mb-3"></div>
+          <button class="btn btn-primary" type="submit" id="registerButton">Request account</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="accountView" class="card d-none">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+          <div><h2 class="h5 fw-semibold mb-1" id="accountHeading">Your account</h2><p class="text-body-secondary mb-0" id="accountEmail"></p></div>
+          <button class="btn btn-sm btn-outline-secondary" id="signOutButton"><i class="bi bi-box-arrow-right me-1"></i>Sign out</button>
+        </div>
+        <hr>
+        <div id="accountStatus"></div>
+        <a class="btn btn-sm btn-ghost mt-3" href="./"><i class="bi bi-arrow-left me-1"></i>Return to public leaderboard</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container pb-4 site-foot"><div>Roz Ka Commit · Public leaderboard remains available without an account.</div></footer>
+  <script type="module" src="js/account.js"></script>
+</body>
+</html>
