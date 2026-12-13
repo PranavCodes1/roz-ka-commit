@@ -6,7 +6,8 @@ RKC tracks the daily GitHub commits of a group of people (students, teammates, a
 points, streaks and a leaderboard.
 
 - **Dashboard (public):** https://pranavcodes1.github.io/roz-ka-commit/
-- **Admin:** https://pranavcodes1.github.io/roz-ka-commit/admin.html
+- **Contributor accounts:** https://pranavcodes1.github.io/roz-ka-commit/account.html
+- **Admin:** https://pranavcodes1.github.io/roz-ka-commit/admin.html (not linked from public navigation)
 
 It is a plain static website (HTML + CSS + JavaScript, Bootstrap 5, Chart.js) that talks directly to **Supabase**
 (Postgres + Auth + Row Level Security) and the **public GitHub REST API**. There is no backend server.
@@ -14,8 +15,10 @@ It is hosted for free on **GitHub Pages**, and a **GitHub Actions** job syncs co
 
 | Part | What it does |
 |---|---|
-| Dashboard (`index.html`) | Today's numbers, leaderboard (today / week / month / all time), current and best streaks, **Consistent** and **Comeback champ** recognition, contribution calendar, weekly/monthly chart. Click a contributor for their own calendar and recent commits. |
-| Admin (`admin.html`) | Sign in, add / edit / remove contributors, **Refresh all from GitHub** (or one contributor). |
+| Dashboard (`index.html`) | Public leaderboard, contributor profiles, activity summaries, streaks, milestones and charts. No login required. |
+| Contributor accounts (`account.html`) | Login or request an account. New accounts remain pending until an administrator approves them. |
+| Challenges (`challenges.html`) | Browse public challenges, join Solo, create Duo/Squad teams, invite approved contributors, submit work and view standings. |
+| Admin (`admin.html`) | Separate sign in, contributor account approvals, contributor management and GitHub activity sync. |
 | Hourly sync (`.github/workflows/sync.yml`) | Fetches new commits for everyone, every hour, without anyone clicking Refresh. |
 
 ## Points rules
@@ -104,8 +107,8 @@ milestone progress, and multiple commits on one date count as one active day:
   (a test checks this).
 
 ### Milestone announcements
-Everyone visiting the site is told when someone reaches a milestone. It's a public announcement, since there are no
-contributor logins.
+Everyone visiting the site is told when someone reaches a milestone. Achievements remain public; contributor accounts
+are optional and do not replace the existing public profiles.
 
 - **Generated in the database:** whenever a day's activity is recorded (hourly sync, manual refresh or private-repo
   entry), the database checks that contributor's total active days and stores an announcement for each newly reached
@@ -158,7 +161,10 @@ js/sync.js                  GitHub → Supabase sync logic (shared by the admin 
 js/stats.js                 leaderboard, streaks, weekly/monthly series (pure functions)
 js/dates.js                 timezone-safe date helpers
 js/dashboard.js, js/admin.js, js/ui.js, js/theme.js   page code
+account.html, js/account.js  optional contributor login, registration and approval status
+challenges.html, js/challenges.js public challenge listing and approved-member participation flow
 supabase/schema.sql         tables, constraints, triggers, RLS policies, grants (safe to re-run)
+supabase/migrations/        additive migrations for contributor accounts and platform features
 scripts/sync.js             the sync used by GitHub Actions (or run locally: npm run sync)
 .github/workflows/sync.yml  hourly automatic sync
 tests/                      unit tests (no setup) and integration tests (need a Supabase project)
@@ -183,10 +189,38 @@ tests/                      unit tests (no setup) and integration tests (need a 
    insert into public.admins (user_id)
    select id from auth.users where email = 'you@example.com';
    ```
-3. Recommended: **Authentication → Sign In / Providers → Email**: turn off *Allow new users to sign up*.
-   (Anyone who signs up still can't change anything, since they aren't in `admins`; this just keeps the user list clean.)
+3. Admins must be created manually in Supabase and added to `public.admins` as shown above. Never create admin accounts
+   through the contributor registration form.
 
-### 3. Website configuration
+### 3. Contributor accounts (additive)
+After applying `supabase/schema.sql`, run [`supabase/migrations/20261213_accounts.sql`](supabase/migrations/20261213_accounts.sql)
+in the SQL Editor. It adds private contributor profiles, pending approval status and a protected mapping table for
+linking accounts to existing public leaderboard contributors. Existing non-admin Auth users are backfilled as pending;
+malformed or duplicate GitHub handles are left blank for admin follow-up. It does not replace or delete leaderboard data.
+Then run [`supabase/migrations/20261213_challenges.sql`](supabase/migrations/20261213_challenges.sql) to add Solo/Duo/Squad
+challenges, teams, invitations, submissions, standings, XP and badges. Both migrations are additive; existing RKC
+leaderboard tables remain the source of personal points, active days and streaks.
+
+In **Authentication → Providers → Email**, allow signups and disable email confirmations. This enables registration
+without email verification. New accounts are created as `pending`; an administrator changes their status from the
+admin page. There is no public admin registration. Registration does not claim or modify an existing leaderboard
+record. Admins can link an approved account to an existing contributor only after independently verifying account
+ownership and matching the GitHub handle; the mapping is stored separately from the public leaderboard record.
+
+### Challenge rules in this first release
+- Public challenge cards and standings can be read without login. Invite-only challenge details are limited to the
+  creator, invited members and admins.
+- User-created challenges enter `pending_review`. An admin approves or rejects them. Admins can also create platform
+  challenges directly and set their completion bonus XP.
+- Solo entries have one player, Duo entries have two, and Squad entries use configured minimum/maximum sizes (2–10).
+  Captains invite approved accounts; invitations must be accepted before a team can qualify to start.
+- Admins start challenges, review submitted work with a score, and finalize results after the scheduled end time. Final
+  standings are ranked by score. Eligible finishers receive the configured XP completion bonus and challenge badges.
+- XP is separate from RKC daily points. In this release, each 100 XP advances one level. Challenge badges include
+  First Finish, Racing Champion and Squad Builder.
+- The challenge page refreshes standings every 60 seconds. Racing lanes animate score changes and respect reduced motion.
+
+### 4. Website configuration
 From **Project Settings → API Keys**, copy the **Project URL** and the **publishable** key (`sb_publishable_…`, or the
 legacy `eyJ…` anon key) into [`js/config.js`](js/config.js):
 
@@ -199,7 +233,7 @@ TIMEZONE: 'Asia/Kolkata',   // must match rkc_timezone() in schema.sql
 > The publishable key is **meant to be public**: Row Level Security only lets it read the dashboard data.
 > **Never** put a secret key (`sb_secret_…` / `service_role`) in `js/config.js`; the site detects that and refuses to start.
 
-### 4. GitHub Pages (free)
+### 5. GitHub Pages (free)
 1. Push the repository to GitHub.
 2. **Settings → Pages → Build and deployment → Deploy from a branch**, branch `main`, folder `/ (root)`.
 3. The site appears at `https://<user>.github.io/<repo>/` a minute after each push.
@@ -207,7 +241,7 @@ TIMEZONE: 'Asia/Kolkata',   // must match rkc_timezone() in schema.sql
 
 To try it locally instead: `python3 -m http.server 8080` and open http://localhost:8080 (ES modules don't load from `file://`).
 
-### 5. Hourly automatic sync (GitHub Actions)
+### 6. Hourly automatic sync (GitHub Actions)
 1. **Supabase → Project Settings → API Keys → Secret keys → Add new secret key.** Name it `github-actions` and copy it
    (`sb_secret_…`). A dedicated key can be revoked on its own later.
 2. **GitHub repo → Settings → Secrets and variables → Actions → Secrets tab → New repository secret.** Add **two separate**
@@ -378,6 +412,16 @@ Supabase pauses free projects after 7 days without activity; the hourly sync kee
     and the repository link and note can only be read by admins (column privileges + an admin-only function).
 - **Table privileges** are also granted explicitly per role as a second layer.
 - **Admin sign-in** uses Supabase Auth (email + password). Hiding the admin UI is cosmetic; the database enforces the rules.
+- **Contributor registration** creates a `pending` profile through a database trigger. Approval transitions run through
+  the admin-only `rkc_review_contributor()` function; user-supplied Auth metadata cannot grant access.
+- **Contributor profiles** are private to their owner and admins. Public dashboard queries do not expose account email,
+  approval state, or review notes. Admin sign-in is not linked from public navigation.
+- **Challenge writes** go through approval-checked RPCs. Clients cannot directly write scores, XP, ranks, challenge
+  reviews, or badges. Admin review functions require `public.is_admin()` and competition rewards never update
+  `daily_activity` or the existing leaderboard points.
+- **Challenge data visibility** is policy-controlled: public challenges and standings can be read by visitors;
+  invite-only challenge records and submission evidence are limited to relevant accounts and admins. Account-to-student
+  links are readable only by the linked user and admins.
 
 ## Updating
 
