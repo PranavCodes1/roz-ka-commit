@@ -58,6 +58,12 @@ export const loadActivity = () =>
     .select('student_id, activity_date, commit_count, points')
     .order('activity_date').order('student_id'));
 
+/** Finalized challenge placement rewards, merged into public RKC points by date. */
+export const loadChallengePointAwards = () =>
+  fetchAll(() => supabase.from('challenge_point_awards')
+    .select('student_id, points, awarded_on')
+    .order('awarded_on').order('student_id'));
+
 /** All persisted milestone achievements, newest first; empty if the table is not installed yet. */
 export async function loadMilestoneAnnouncements() {
   try {

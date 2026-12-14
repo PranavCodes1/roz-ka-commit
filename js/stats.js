@@ -63,21 +63,26 @@ function groupByStudent(activity) {
  * Order: points desc → active days desc → commits desc → name.
  * Dense ranking by points: equal points share a rank and the next rank follows on (1, 1, 2).
  */
-export function buildLeaderboard(students, activity, filter, today) {
+export function buildLeaderboard(students, activity, filter, today, challengeAwards = []) {
   const range = periodRange(filter, today);
   const byStudent = groupByStudent(activity);
+  const awardsByStudent = groupByStudent(challengeAwards);
 
   const rows = students.map((s) => {
     const rowsFor = (byStudent.get(s.id) || []).filter((r) => r.activity_date <= today);
     const period = rowsFor.filter((r) => inRange(r.activity_date, range));
+    const awards = (awardsByStudent.get(s.id) || []).filter((r) => r.awarded_on <= today);
+    const periodAwards = awards.filter((r) => inRange(r.awarded_on, range));
     const activeRows = rowsFor.filter((r) => r.commit_count > 0);
     const streaks = computeStreaks(activeRows.map((r) => r.activity_date), today);
     return {
       student: s,
-      points: sum(period, 'points'),
+      points: sum(period, 'points') + sum(periodAwards, 'points'),
+      challengePoints: sum(periodAwards, 'points'),
+      totalChallengePoints: sum(awards, 'points'),
       commits: sum(period, 'commit_count'),
       activeDays: period.filter((r) => r.commit_count > 0).length,
-      totalPoints: sum(rowsFor, 'points'),
+      totalPoints: sum(rowsFor, 'points') + sum(awards, 'points'),
       totalActiveDays: new Set(activeRows.map((r) => r.activity_date)).size,
       currentStreak: streaks.current,
       bestStreak: streaks.best,

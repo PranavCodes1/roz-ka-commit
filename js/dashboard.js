@@ -1,11 +1,11 @@
 // Public dashboard + leaderboard. Read-only: works for any visitor.
 import { CONFIG } from './config.js';
-import { configError, loadStudents, loadActivity, loadRecentCommits, loadTrackingStart, loadPrivateContributions, loadAllPrivateDays, loadMilestoneAnnouncements } from './db.js';
+import { configError, loadStudents, loadActivity, loadChallengePointAwards, loadRecentCommits, loadTrackingStart, loadPrivateContributions, loadAllPrivateDays, loadMilestoneAnnouncements } from './db.js';
 import { todayIn, addDays, formatDay, startOfWeek, startOfMonth } from './dates.js';
 import { buildLeaderboard, consistentContributors, comebackChamps, milestoneFor, milestoneByDays, MILESTONES, CONSISTENT_MIN_DAYS, todaySummary, periodSeries, calendarValues, computeStreaks, periodRange, FILTERS } from './stats.js';
 import { $, esc, avatar, ghUrl, loadingHtml, emptyHtml, errorHtml, relativeTime, errMsg, calendarHtml } from './ui.js';
 
-const state = { students: [], activity: [], privateRows: [], announcements: [], filter: 'all', unit: 'week', chart: null, loaded: false };
+const state = { students: [], activity: [], challengeAwards: [], privateRows: [], announcements: [], filter: 'all', unit: 'week', chart: null, loaded: false };
 const today = () => todayIn(CONFIG.TIMEZONE);
 
 $('#tzName').textContent = CONFIG.TIMEZONE;
@@ -22,7 +22,7 @@ async function load() {
   }
   $('#pageAlert').innerHTML = '';
   try {
-    const [students, activity, start, privateRows, announcements] = await Promise.all([loadStudents(), loadActivity(), loadTrackingStart(), loadAllPrivateDays(), loadMilestoneAnnouncements()]);
+    const [students, activity, challengeAwards, start, privateRows, announcements] = await Promise.all([loadStudents(), loadActivity(), loadChallengePointAwards(), loadTrackingStart(), loadAllPrivateDays(), loadMilestoneAnnouncements()]);
     state.privateRows = privateRows;
     state.announcements = announcements;
     const startText = start ? formatDay(start) : '—';
@@ -30,6 +30,7 @@ async function load() {
     $('#startFoot').textContent = startText;
     state.students = students;
     state.activity = activity;
+    state.challengeAwards = challengeAwards;
     state.loaded = true;
     render();
   } catch (err) {
@@ -73,13 +74,13 @@ function renderLeaderboard(t) {
     $('#comebackCard').classList.add('d-none');
     return;
   }
-  const rows = buildLeaderboard(state.students, state.activity, state.filter, t);
+  const rows = buildLeaderboard(state.students, state.activity, state.filter, t, state.challengeAwards);
   const [pFrom, pTo] = periodRange(state.filter, t);
   const hasPrivate = new Set(state.privateRows
     .filter((p) => (pFrom === null || p.activity_date >= pFrom) && p.activity_date <= pTo)
     .map((p) => p.student_id));
   // Consistent = 3+ active dates in the current grace-aware streak, independent of points.
-  const top = consistentContributors(buildLeaderboard(state.students, state.activity, 'all', t));
+  const top = consistentContributors(buildLeaderboard(state.students, state.activity, 'all', t, state.challengeAwards));
   const topIds = new Set(top.map((r) => r.student.id));
   // Comeback champs: back on a streak after a break.
   const comebacks = comebackChamps(state.students, state.activity, t);
@@ -105,7 +106,7 @@ function renderLeaderboard(t) {
           </div>
         </div>
       </td>
-      <td class="text-end num pts">${r.points}</td>
+      <td class="text-end num pts">${r.points}${r.challengePoints ? `<div class="small text-body-secondary">+${r.challengePoints} challenge</div>` : ''}</td>
       <td class="text-end num">${r.commits}</td>
       <td class="text-end num">${r.activeDays}</td>
       <td class="text-end num">${r.currentStreak ? `${r.currentStreak}<span class="unit">d</span>` : '–'}</td>
@@ -126,7 +127,7 @@ function renderLeaderboard(t) {
         <tbody>${body}</tbody>
       </table>
     </div>
-    <div class="px-3 py-2 table-caption">${esc(FILTERS[state.filter])} · ${periodLabel(t)}</div>`;
+    <div class="px-3 py-2 table-caption">${esc(FILTERS[state.filter])} · ${periodLabel(t)} · Points include finalized challenge placement rewards.</div>`;
 
   el.querySelectorAll('tr[data-student]').forEach((tr) => {
     const open = () => openStudent(Number(tr.dataset.student));
@@ -183,7 +184,7 @@ function renderPeriodSummary(t) {
   };
   $('#periodSummary').innerHTML = `
     <table class="table mb-0 align-middle summary-table">
-      <thead><tr><th>Period</th><th class="text-end">Points</th><th class="text-end">Commits</th><th class="text-end">Active</th></tr></thead>
+      <thead><tr><th>Period</th><th class="text-end">Activity points</th><th class="text-end">Commits</th><th class="text-end">Active</th></tr></thead>
       <tbody>
         ${row('This week', week[1], week[0])}
         ${row('Last week', week[0])}
@@ -222,7 +223,7 @@ function renderChart(t) {
   const data = {
     labels: series.map((b) => b.label),
     datasets: [
-      { type: 'bar', label: 'Points', data: series.map((b) => b.points), backgroundColor: cssVar('--app-accent'), borderRadius: 3, maxBarThickness: 36, yAxisID: 'y' },
+      { type: 'bar', label: 'Activity points', data: series.map((b) => b.points), backgroundColor: cssVar('--app-accent'), borderRadius: 3, maxBarThickness: 36, yAxisID: 'y' },
       { type: 'line', label: 'Commits', data: series.map((b) => b.commits), borderColor: cssVar('--app-series-2'), backgroundColor: cssVar('--app-series-2'), borderWidth: 2, pointRadius: 2, tension: 0.25, yAxisID: 'y1' },
     ],
   };
@@ -250,7 +251,8 @@ async function openStudent(id) {
   const rows = state.activity.filter((r) => r.student_id === id);
   const activeRows = rows.filter((r) => r.commit_count > 0);
   const streaks = computeStreaks(activeRows.map((r) => r.activity_date), t);
-  const total = rows.reduce((a, r) => a + r.points, 0);
+  const challengePoints = state.challengeAwards.filter((a) => a.student_id === id && a.awarded_on <= t).reduce((sum, a) => sum + a.points, 0);
+  const total = rows.reduce((a, r) => a + r.points, 0) + challengePoints;
   const commits = rows.reduce((a, r) => a + r.commit_count, 0);
   const totalActiveDays = new Set(activeRows.map((r) => r.activity_date)).size;
 
@@ -266,7 +268,7 @@ async function openStudent(id) {
         <div class="d-flex flex-wrap gap-2">${achieved.map((m) => badge(m)).join('')}</div></div>`;
     })()}
     <div class="row g-2 mb-3 text-center">
-      ${[['Total points', total], ['Commits', commits], ['Active days', totalActiveDays], ['Current streak (active days)', `${streaks.current}d`], ['Best streak (active days)', `${streaks.best}d`]]
+      ${[['Total points', total], ['Challenge points', challengePoints], ['Commits', commits], ['Active days', totalActiveDays], ['Current streak (active days)', `${streaks.current}d`], ['Best streak (active days)', `${streaks.best}d`]]
         .map(([k, v]) => `<div class="col-4 col-sm"><div class="metric"><b>${v}</b><span>${k}</span></div></div>`).join('')}
     </div>
     <h3 class="subhead">Contribution calendar</h3>

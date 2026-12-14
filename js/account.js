@@ -58,11 +58,15 @@ async function showAccount(session) {
       const { data: activity, error: activityError } = await supabase.from('daily_activity')
         .select('activity_date,commit_count,points').eq('student_id', link.student_id).order('activity_date');
       if (!activityError) {
+        const { data: challengeAwards } = await supabase.from('challenge_point_awards')
+          .select('points').eq('student_id', link.student_id);
         const active = (activity || []).filter((row) => row.commit_count > 0);
         const streaks = computeStreaks(active.map((row) => row.activity_date), todayIn(CONFIG.TIMEZONE));
-        const points = (activity || []).reduce((sum, row) => sum + row.points, 0);
+        const activityPoints = (activity || []).reduce((sum, row) => sum + row.points, 0);
+        const challengePoints = (challengeAwards || []).reduce((sum, row) => sum + row.points, 0);
+        const points = activityPoints + challengePoints;
         const commits = (activity || []).reduce((sum, row) => sum + row.commit_count, 0);
-        linkedStats = `<div class="card mt-3"><div class="card-body"><h3 class="h6 fw-semibold">Linked RKC progress</h3><div class="row g-2 mt-1"><div class="col-6 col-md-3"><div class="small text-body-secondary">Points</div><strong>${points}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Active days</div><strong>${active.length}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Current streak</div><strong>${streaks.current}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Commits</div><strong>${commits}</strong></div></div></div></div>`;
+        linkedStats = `<div class="card mt-3"><div class="card-body"><h3 class="h6 fw-semibold">Linked RKC progress</h3><div class="row g-2 mt-1"><div class="col-6 col-md-3"><div class="small text-body-secondary">Total points</div><strong>${points}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Challenge points</div><strong>${challengePoints}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Active days</div><strong>${active.length}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Current streak</div><strong>${streaks.current}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Commits</div><strong>${commits}</strong></div></div></div></div>`;
       }
     } else {
       linkedStats = `<div class="alert alert-light border mt-3 mb-0 small">Your GitHub handle has not been linked to a public leaderboard profile yet. An administrator can link it after checking the matching handle.</div>`;
