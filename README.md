@@ -198,24 +198,39 @@ in the SQL Editor. It adds private contributor profiles, pending approval status
 linking accounts to existing public leaderboard contributors. Existing non-admin Auth users are backfilled as pending;
 malformed or duplicate GitHub handles are left blank for admin follow-up. It does not replace or delete leaderboard data.
 Then run [`supabase/migrations/20261213_challenges.sql`](supabase/migrations/20261213_challenges.sql) to add Solo/Duo/Squad
-challenges, teams, invitations, submissions, standings, XP and badges. Both migrations are additive; existing RKC
-leaderboard tables remain the source of personal points, active days and streaks.
+challenges, teams, invitations, submissions, standings, XP and badges. Then run
+[`supabase/migrations/20261214_challenge_activity_scoring.sql`](supabase/migrations/20261214_challenge_activity_scoring.sql)
+to enable automatic activity-based challenge scoring and placement rewards. These migrations are additive; `daily_activity`
+remains the source of personal activity points, active days and streaks, while finalized placement rewards are kept in
+a separate ledger and included in main leaderboard point totals.
 
 In **Authentication → Providers → Email**, allow signups and disable email confirmations. This enables registration
 without email verification. New accounts are created as `pending`; an administrator changes their status from the
 admin page. There is no public admin registration. Registration does not claim or modify an existing leaderboard
-record. Admins can link an approved account to an existing contributor only after independently verifying account
-ownership and matching the GitHub handle; the mapping is stored separately from the public leaderboard record.
+record. Admins review requests themselves and link an approved account to the matching public contributor when
+satisfied; the mapping is stored separately from the public leaderboard record. The site does not automatically
+verify email or GitHub account ownership.
 
 ### Challenge rules in this first release
 - Public challenge cards and standings can be read without login. Invite-only challenge details are limited to the
   creator, invited members and admins.
-- User-created challenges enter `pending_review`. An admin approves or rejects them. Admins can also create platform
-  challenges directly and set their completion bonus XP.
+- Approved contributors can publish community challenges immediately. They choose the format, duration, visibility and
+  difficulty; there is no pre-publication admin approval. Admins can also create curated platform challenges.
 - Solo entries have one player, Duo entries have two, and Squad entries use configured minimum/maximum sizes (2–10).
   Captains invite approved accounts; invitations must be accepted before a team can qualify to start.
-- Admins start challenges, review submitted work with a score, and finalize results after the scheduled end time. Final
-  standings are ranked by score. Eligible finishers receive the configured XP completion bonus and challenge badges.
+- Teams automatically earn 10 challenge points per active calendar day for each accepted member linked to an existing
+  RKC contributor, from the later of the challenge start date or that member's acceptance date through the challenge
+  end date (RKC timezone). Multiple commits on one date count as one active day. Admin-reviewed submission points add
+  to the team activity score, which is shown separately on challenge standings.
+- Challenge creators cannot set reward amounts. Difficulty selects fixed per-member rewards: Easy 100/50/25, Medium
+  200/100/50, Hard 300/150/75 points for 1st/2nd/3rd. At finalization, each linked member of a team
+  placed 1st, 2nd or 3rd receives that individual reward. Rewards appear as challenge points in the profile and are
+  added to the contributor's main RKC leaderboard total on the award date. Only teams with a positive score qualify.
+  Reward points do not modify `daily_activity`, active-day counts, or streaks; the activity chart continues to show
+  activity points only.
+- Admins start challenges, review submitted work with additional points, and finalize results after the scheduled end
+  time. Final standings are ranked by the combined score. Eligible finishers receive the configured XP completion
+  bonus and challenge badges.
 - XP is separate from RKC daily points. In this release, each 100 XP advances one level. Challenge badges include
   First Finish, Racing Champion and Squad Builder.
 - The challenge page refreshes standings every 60 seconds. Racing lanes animate score changes and respect reduced motion.
@@ -416,9 +431,10 @@ Supabase pauses free projects after 7 days without activity; the hourly sync kee
   the admin-only `rkc_review_contributor()` function; user-supplied Auth metadata cannot grant access.
 - **Contributor profiles** are private to their owner and admins. Public dashboard queries do not expose account email,
   approval state, or review notes. Admin sign-in is not linked from public navigation.
-- **Challenge writes** go through approval-checked RPCs. Clients cannot directly write scores, XP, ranks, challenge
-  reviews, or badges. Admin review functions require `public.is_admin()` and competition rewards never update
-  `daily_activity` or the existing leaderboard points.
+- **Challenge writes** go through server-side RPCs that check contributor approval. Clients cannot directly write
+  scores, XP, ranks, challenge reviews, or badges. Admin review functions require `public.is_admin()` and rewards never update
+  `daily_activity`; finalized rank rewards are written to a separate protected ledger and included in main leaderboard
+  totals.
 - **Challenge data visibility** is policy-controlled: public challenges and standings can be read by visitors;
   invite-only challenge records and submission evidence are limited to relevant accounts and admins. Account-to-student
   links are readable only by the linked user and admins.
