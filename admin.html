@@ -80,6 +80,7 @@
           <form id="platformChallengeForm" class="row g-2" novalidate>
             <div class="col-md-7"><label class="form-label" for="platformTitle">Title</label><input class="form-control" id="platformTitle" minlength="3" maxlength="120" required></div>
             <div class="col-md-5"><label class="form-label" for="platformFormat">Format</label><select class="form-select" id="platformFormat"><option value="solo">Solo</option><option value="duo">Duo</option><option value="squad">Squad</option></select></div>
+            <div class="col-md-4"><label class="form-label" for="platformDifficulty">Difficulty</label><select class="form-select" id="platformDifficulty"><option value="easy">Easy · 100 / 50 / 25 points</option><option value="medium">Medium · 200 / 100 / 50 points</option><option value="hard">Hard · 300 / 150 / 75 points</option></select></div>
             <div class="col-12"><label class="form-label" for="platformDescription">Brief</label><textarea class="form-control" id="platformDescription" rows="2" minlength="10" maxlength="5000" required></textarea></div>
             <div class="col-sm-4"><label class="form-label" for="platformVisibility">Visibility</label><select class="form-select" id="platformVisibility" disabled><option value="public">Public</option></select></div>
             <div class="col-sm-4"><label class="form-label" for="platformStarts">Starts</label><input class="form-control" type="datetime-local" id="platformStarts" required></div>
@@ -87,6 +88,7 @@
             <div class="col-sm-4"><label class="form-label" for="platformMin">Squad minimum</label><input class="form-control" type="number" id="platformMin" value="2" min="2" max="10"></div>
             <div class="col-sm-4"><label class="form-label" for="platformMax">Squad maximum</label><input class="form-control" type="number" id="platformMax" value="5" min="2" max="10"></div>
             <div class="col-sm-4"><label class="form-label" for="platformBonus">Completion bonus XP</label><input class="form-control" type="number" id="platformBonus" value="100" min="0" max="5000"></div>
+            <div class="col-12"><div class="form-text">Rank rewards are fixed by difficulty for every challenge. Each linked member of a placed team receives the reward.</div></div>
             <div class="col-12"><div id="platformChallengeMessage" class="mb-2"></div><button class="btn btn-primary" type="submit"><i class="bi bi-flag me-1"></i>Publish platform challenge</button></div>
           </form>
         </div>
@@ -97,7 +99,7 @@
           <h2 class="section-title">Contributor account requests</h2>
           <span class="section-meta"><span id="accountRequestCount">0</span> pending</span>
         </div>
-        <div class="px-3 pt-3 small text-body-secondary">Verify that the contributor controls the listed GitHub account before linking it to a public profile; a matching username alone does not prove ownership.</div>
+        <div class="px-3 pt-3 small text-body-secondary">Review each request yourself and link the account to the matching public contributor when you are satisfied. Email and GitHub ownership are not checked automatically.</div>
         <div class="card-body p-0" id="accountRequests"></div>
       </div>
       <div class="card mb-4">

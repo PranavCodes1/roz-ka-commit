@@ -1,7 +1,7 @@
 // Admin page: sign in, manage students, sync GitHub activity.
 // Every write is checked again by Supabase Row Level Security; hiding the UI is not the security boundary.
 import { CONFIG } from './config.js';
-import { supabase, configError, loadStudents, loadActivity, loadTrackingStart, syncStore } from './db.js';
+import { supabase, configError, loadStudents, loadActivity, loadChallengePointAwards, loadTrackingStart, syncStore } from './db.js';
 import { formatDay, todayIn } from './dates.js';
 import { GitHubClient, normalizeToken } from './github.js';
 import { syncStudent, syncAll } from './sync.js';
@@ -158,7 +158,7 @@ $('#accountRequests').addEventListener('click', async (event) => {
   if (linkButton) {
     const profile = state.accountRequests.find((row) => row.user_id === linkButton.dataset.accountId);
     const student = state.students.find((row) => row.id === Number(linkButton.dataset.studentId));
-    if (!window.confirm(`Confirm that ${profile?.display_name || 'this contributor'} has proven control of GitHub @${student?.github_username || ''}. Matching usernames alone are not verification.`)) return;
+    if (!window.confirm(`Confirm that you have reviewed ${profile?.display_name || 'this contributor'}'s request and want to link it to the public profile @${student?.github_username || ''}?`)) return;
     linkButton.disabled = true;
     const fn = linkButton.dataset.accountLink === 'approve' ? 'rkc_admin_approve_and_link' : 'rkc_admin_link_student';
     const { error } = await supabase.rpc(fn, {
@@ -196,7 +196,7 @@ $('#platformChallengeForm').addEventListener('submit', async (event) => {
   const format = $('#platformFormat').value;
   const button = event.currentTarget.querySelector('button[type="submit"]');
   button.disabled = true;
-  const { data, error } = await supabase.rpc('rkc_create_platform_challenge', {
+  const { data, error } = await supabase.rpc('rkc_admin_create_platform_challenge_fixed', {
     p_title: $('#platformTitle').value.trim(),
     p_description: $('#platformDescription').value.trim(),
     p_format: format,
@@ -206,6 +206,7 @@ $('#platformChallengeForm').addEventListener('submit', async (event) => {
     p_min_team_size: format === 'squad' ? Number($('#platformMin').value) : null,
     p_max_team_size: format === 'squad' ? Number($('#platformMax').value) : null,
     p_completion_bonus_xp: Number($('#platformBonus').value),
+    p_difficulty: $('#platformDifficulty').value,
   });
   button.disabled = false;
   if (error) { $('#platformChallengeMessage').innerHTML = msg('danger', errMsg(error)); return; }
@@ -217,7 +218,7 @@ $('#platformChallengeForm').addEventListener('submit', async (event) => {
 async function loadChallengeModeration() {
   const [challengeResult, submissionResult] = await Promise.all([
     supabase.from('challenges')
-      .select('id,title,format,origin,status,starts_at,ends_at')
+      .select('id,title,format,origin,status,starts_at,ends_at,difficulty')
       .in('status', ['pending_review', 'open', 'active']).order('created_at', { ascending: false }),
     supabase.from('challenge_submissions')
       .select('id,challenge_id,team_id,title,details,evidence_url,created_at')
@@ -234,16 +235,16 @@ async function loadChallengeModeration() {
   const pending = challenges.filter((c) => c.status === 'pending_review');
   const operations = challenges.filter((c) => ['open', 'active'].includes(c.status));
   const submissions = submissionResult.data || [];
-  $('#challengeRequests').innerHTML = pending.length ? `<div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Challenge</th><th>Format</th><th class="text-end">Review</th></tr></thead><tbody>${pending.map((c) => `<tr><td><div class="fw-semibold">${esc(c.title)}</div><div class="small text-body-secondary">${esc(formatDay(c.starts_at.slice(0, 10)))} – ${esc(formatDay(c.ends_at.slice(0, 10)))}</div></td><td>${esc(c.format)}</td><td class="text-end text-nowrap"><button class="btn btn-sm btn-primary" data-challenge-action="open" data-id="${esc(c.id)}">Approve</button><button class="btn btn-sm btn-outline-danger ms-1" data-challenge-action="rejected" data-id="${esc(c.id)}">Reject</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="p-3 text-body-secondary small">No community challenges are waiting for review.</div>`;
+  $('#challengeRequests').innerHTML = pending.length ? `<div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Challenge</th><th>Format</th><th>Difficulty</th><th class="text-end">Review</th></tr></thead><tbody>${pending.map((c) => `<tr><td><div class="fw-semibold">${esc(c.title)}</div><div class="small text-body-secondary">${esc(formatDay(c.starts_at.slice(0, 10)))} – ${esc(formatDay(c.ends_at.slice(0, 10)))}</div></td><td>${esc(c.format)}</td><td>${esc(c.difficulty || 'easy')}</td><td class="text-end text-nowrap"><button class="btn btn-sm btn-primary" data-challenge-action="open" data-id="${esc(c.id)}">Approve</button><button class="btn btn-sm btn-outline-danger ms-1" data-challenge-action="rejected" data-id="${esc(c.id)}">Reject</button></td></tr>`).join('')}</tbody></table><div class="px-3 pb-2 form-text">Placement rewards are fixed by difficulty and do not need manual point approval.</div></div>` : `<div class="p-3 text-body-secondary small">No community challenges are waiting for review.</div>`;
   $('#challengeOperations').innerHTML = operations.length ? `<div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Challenge</th><th>State</th><th>Ends</th><th class="text-end">Action</th></tr></thead><tbody>${operations.map((c) => {
     const canStart = c.status === 'open' && Date.now() >= new Date(c.starts_at).getTime() && Date.now() <= new Date(c.ends_at).getTime();
     const canFinalize = c.status === 'active' && Date.now() >= new Date(c.ends_at).getTime();
     const action = c.status === 'open'
       ? `<button class="btn btn-sm btn-outline-primary" data-challenge-action="start" data-id="${esc(c.id)}" ${canStart ? '' : 'disabled'}>Start</button>`
-      : `<button class="btn btn-sm btn-outline-success" data-challenge-action="finalize" data-id="${esc(c.id)}" ${canFinalize ? '' : 'disabled'}>Finalize & award XP</button>`;
+      : `<button class="btn btn-sm btn-outline-success" data-challenge-action="finalize" data-id="${esc(c.id)}" ${canFinalize ? '' : 'disabled'}>Finalize & award RKC points + XP</button>`;
     return `<tr><td><div class="fw-semibold">${esc(c.title)}</div><div class="small text-body-secondary">${esc(c.format)} · ${esc(c.origin)}</div></td><td>${esc(c.status)}</td><td class="small">${esc(formatDay(c.ends_at.slice(0, 10)))}</td><td class="text-end">${action}</td></tr>`;
   }).join('')}</tbody></table></div>` : `<div class="p-3 text-body-secondary small">No open challenges to manage.</div>`;
-  $('#challengeSubmissions').innerHTML = submissions.length ? `<div class="list-group list-group-flush">${submissions.map((s) => `<div class="list-group-item"><div><div class="fw-semibold">${esc(s.title)}</div><div class="small text-body-secondary">${esc(s.details)}</div>${s.evidence_url ? `<a class="small" href="${esc(s.evidence_url)}" target="_blank" rel="noopener">Open evidence</a>` : ''}</div><form class="submission-review-form d-flex gap-2 align-items-end mt-2" data-id="${esc(s.id)}"><div><label class="form-label small mb-1">Score</label><input class="form-control form-control-sm" type="number" name="score" min="0" max="10000" value="100" required></div><button class="btn btn-sm btn-primary" data-review-status="approved">Approve</button><button class="btn btn-sm btn-outline-danger" data-review-status="rejected">Reject</button></form></div>`).join('')}</div>` : `<div class="p-3 text-body-secondary small">No challenge submissions waiting for review.</div>`;
+    $('#challengeSubmissions').innerHTML = submissions.length ? `<div class="list-group list-group-flush">${submissions.map((s) => `<div class="list-group-item"><div><div class="fw-semibold">${esc(s.title)}</div><div class="small text-body-secondary">${esc(s.details)}</div>${s.evidence_url ? `<a class="small" href="${esc(s.evidence_url)}" target="_blank" rel="noopener">Open evidence</a>` : ''}</div><form class="submission-review-form d-flex gap-2 align-items-end mt-2" data-id="${esc(s.id)}"><div><label class="form-label small mb-1">Reviewed submission points</label><input class="form-control form-control-sm" type="number" name="score" min="0" max="10000" value="100" required><div class="form-text">Added to activity points.</div></div><button class="btn btn-sm btn-primary" data-review-status="approved">Approve</button><button class="btn btn-sm btn-outline-danger" data-review-status="rejected">Reject</button></form></div>`).join('')}</div>` : `<div class="p-3 text-body-secondary small">No challenge submissions waiting for review.</div>`;
 }
 
 document.addEventListener('click', async (event) => {
@@ -252,7 +253,13 @@ document.addEventListener('click', async (event) => {
   button.disabled = true;
   const action = button.dataset.challengeAction;
   let result;
-  if (action === 'open' || action === 'rejected') result = await supabase.rpc('rkc_review_challenge', { p_challenge_id: button.dataset.id, p_status: action, p_note: null });
+  if (action === 'open' || action === 'rejected') {
+    result = await supabase.rpc('rkc_admin_review_challenge_rewards', {
+      p_challenge_id: button.dataset.id,
+      p_status: action,
+      p_note: null,
+    });
+  }
   if (action === 'start') result = await supabase.rpc('rkc_start_challenge', { p_challenge_id: button.dataset.id });
   if (action === 'finalize') result = await supabase.rpc('rkc_finalize_challenge', { p_challenge_id: button.dataset.id });
   if (result?.error) { button.disabled = false; $('#pageAlert').innerHTML = errorHtml(errMsg(result.error)); return; }
@@ -282,7 +289,7 @@ document.addEventListener('submit', async (event) => {
 async function refreshStudents() {
   if (!state.students.length) $('#studentTable').innerHTML = loadingHtml();
   try {
-    const [students, activity] = await Promise.all([loadStudents(), loadActivity()]);
+    const [students, activity, challengeAwards] = await Promise.all([loadStudents(), loadActivity(), loadChallengePointAwards()]);
     state.students = students;
     state.totals = new Map();
     for (const r of activity) {
@@ -290,6 +297,11 @@ async function refreshStudents() {
       t.points += r.points;
       t.commits += r.commit_count;
       state.totals.set(r.student_id, t);
+    }
+    for (const award of challengeAwards) {
+      const t = state.totals.get(award.student_id) || { points: 0, commits: 0 };
+      t.points += award.points;
+      state.totals.set(award.student_id, t);
     }
     renderStudents();
     fillPrivateSelect();

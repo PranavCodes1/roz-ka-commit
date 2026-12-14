@@ -37,11 +37,12 @@
     </div>
 
     <section id="createChallenge" class="card mb-4 d-none">
-      <div class="card-header section-head"><h2 class="section-title">Create a challenge</h2><span class="section-meta">Admin review before publishing</span></div>
+      <div class="card-header section-head"><h2 class="section-title">Create a challenge</h2><span class="section-meta">Publish instantly · fixed placement rewards</span></div>
       <div class="card-body">
         <form id="createChallengeForm" class="row g-3" novalidate>
           <div class="col-md-8"><label class="form-label" for="challengeTitle">Title</label><input class="form-control" id="challengeTitle" maxlength="120" minlength="3" required></div>
           <div class="col-md-4"><label class="form-label" for="challengeFormat">Format</label><select class="form-select" id="challengeFormat"><option value="solo">Solo</option><option value="duo">Duo · 2 players</option><option value="squad">Squad · 2–5 players</option></select></div>
+          <div class="col-md-4"><label class="form-label" for="challengeDifficulty">Difficulty</label><select class="form-select" id="challengeDifficulty"><option value="easy">Easy · 100 / 50 / 25 RKC points</option><option value="medium">Medium · 200 / 100 / 50 RKC points</option><option value="hard">Hard · 300 / 150 / 75 RKC points</option></select></div>
           <div class="col-12"><label class="form-label" for="challengeDescription">Challenge brief</label><textarea class="form-control" id="challengeDescription" rows="3" minlength="10" maxlength="5000" required placeholder="Describe what participants should build or complete."></textarea></div>
           <div class="col-md-3"><label class="form-label" for="challengeVisibility">Who can join?</label><select class="form-select" id="challengeVisibility"><option value="public">Public</option><option value="invite_only">Invite only</option></select></div>
           <div class="col-md-3 d-none" id="squadMinWrap"><label class="form-label" for="squadMin">Squad minimum</label><select class="form-select" id="squadMin"><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
@@ -60,11 +61,12 @@
 
     <section>
       <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="section-title mb-0">Challenges</h2><span class="section-meta">Public listings · standings refresh automatically</span></div>
+      <p class="small text-body-secondary">Approved contributors can publish challenges immediately and choose the duration and difficulty. Difficulty sets fixed rewards: Easy 100/50/25, Medium 200/100/50, Hard 300/150/75 for 1st/2nd/3rd. Teams earn 10 points per active calendar day for each linked member; reviewed submission points add to the team score. Placement rewards add to each linked member’s main RKC total, while activity points and streaks stay unchanged.</p>
       <div id="challengeList" class="row g-3"><div class="col-12"><div class="state-box"><span class="spinner-border spinner-border-sm me-2"></span>Loading challenges…</div></div></div>
     </section>
   </main>
 
-  <footer class="container-xl pb-4 site-foot"><div>Challenge scores and XP are separate from your RKC personal points and streaks.</div></footer>
+  <footer class="container-xl pb-4 site-foot"><div>Team challenge scores stay separate. Final placement rewards add to main RKC points; streaks remain based on activity.</div></footer>
   <script type="module" src="js/challenges.js"></script>
 </body>
 </html>
