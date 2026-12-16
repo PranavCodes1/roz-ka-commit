@@ -81,6 +81,8 @@
             <div class="col-md-7"><label class="form-label" for="platformTitle">Title</label><input class="form-control" id="platformTitle" minlength="3" maxlength="120" required></div>
             <div class="col-md-5"><label class="form-label" for="platformFormat">Format</label><select class="form-select" id="platformFormat"><option value="solo">Solo</option><option value="duo">Duo</option><option value="squad">Squad</option></select></div>
             <div class="col-md-4"><label class="form-label" for="platformDifficulty">Difficulty</label><select class="form-select" id="platformDifficulty"><option value="easy">Easy · 100 / 50 / 25 points</option><option value="medium">Medium · 200 / 100 / 50 points</option><option value="hard">Hard · 300 / 150 / 75 points</option></select></div>
+            <div class="col-md-6"><label class="form-label" for="platformRule">Automatic verification rule</label><select class="form-select" id="platformRule"><option value="deadline_commit">At least one qualifying commit before deadline</option><option value="active_days">Reach a number of active days</option><option value="streak_days">Reach consecutive active days (Solo)</option></select></div>
+            <div class="col-md-3" id="platformTargetWrap"><label class="form-label" for="platformTargetDays">Required days</label><input class="form-control" id="platformTargetDays" type="number" min="1" max="90" value="3"></div>
             <div class="col-12"><label class="form-label" for="platformDescription">Brief</label><textarea class="form-control" id="platformDescription" rows="2" minlength="10" maxlength="5000" required></textarea></div>
             <div class="col-sm-4"><label class="form-label" for="platformVisibility">Visibility</label><select class="form-select" id="platformVisibility" disabled><option value="public">Public</option></select></div>
             <div class="col-sm-4"><label class="form-label" for="platformStarts">Starts</label><input class="form-control" type="datetime-local" id="platformStarts" required></div>
@@ -88,7 +90,7 @@
             <div class="col-sm-4"><label class="form-label" for="platformMin">Squad minimum</label><input class="form-control" type="number" id="platformMin" value="2" min="2" max="10"></div>
             <div class="col-sm-4"><label class="form-label" for="platformMax">Squad maximum</label><input class="form-control" type="number" id="platformMax" value="5" min="2" max="10"></div>
             <div class="col-sm-4"><label class="form-label" for="platformBonus">Completion bonus XP</label><input class="form-control" type="number" id="platformBonus" value="100" min="0" max="5000"></div>
-            <div class="col-12"><div class="form-text">Rank rewards are fixed by difficulty for every challenge. Each linked member of a placed team receives the reward.</div></div>
+            <div class="col-12"><div class="form-text">Challenges start and finish automatically. The app checks linked RKC activity, ranks eligible teams, and awards fixed placement points.</div></div>
             <div class="col-12"><div id="platformChallengeMessage" class="mb-2"></div><button class="btn btn-primary" type="submit"><i class="bi bi-flag me-1"></i>Publish platform challenge</button></div>
           </form>
         </div>
