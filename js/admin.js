@@ -196,7 +196,8 @@ $('#platformChallengeForm').addEventListener('submit', async (event) => {
   const format = $('#platformFormat').value;
   const button = event.currentTarget.querySelector('button[type="submit"]');
   button.disabled = true;
-  const { data, error } = await supabase.rpc('rkc_admin_create_platform_challenge_fixed', {
+  const ruleType = $('#platformRule').value;
+  const { data, error } = await supabase.rpc('rkc_admin_create_platform_automated_challenge', {
     p_title: $('#platformTitle').value.trim(),
     p_description: $('#platformDescription').value.trim(),
     p_format: format,
@@ -207,6 +208,8 @@ $('#platformChallengeForm').addEventListener('submit', async (event) => {
     p_max_team_size: format === 'squad' ? Number($('#platformMax').value) : null,
     p_completion_bonus_xp: Number($('#platformBonus').value),
     p_difficulty: $('#platformDifficulty').value,
+    p_rule_type: ruleType,
+    p_target_active_days: ruleType === 'deadline_commit' ? 1 : Number($('#platformTargetDays').value),
   });
   button.disabled = false;
   if (error) { $('#platformChallengeMessage').innerHTML = msg('danger', errMsg(error)); return; }
@@ -215,19 +218,29 @@ $('#platformChallengeForm').addEventListener('submit', async (event) => {
   await loadChallengeModeration();
 });
 
+function updatePlatformRuleFields() {
+  $('#platformTargetWrap').classList.toggle('d-none', $('#platformRule').value === 'deadline_commit');
+  const streakOption = $('#platformRule').querySelector('option[value="streak_days"]');
+  streakOption.disabled = $('#platformFormat').value !== 'solo';
+  if (streakOption.disabled && $('#platformRule').value === 'streak_days') $('#platformRule').value = 'active_days';
+}
+$('#platformRule').addEventListener('change', updatePlatformRuleFields);
+$('#platformFormat').addEventListener('change', updatePlatformRuleFields);
+updatePlatformRuleFields();
+
 async function loadChallengeModeration() {
   const [challengeResult, submissionResult] = await Promise.all([
     supabase.from('challenges')
-      .select('id,title,format,origin,status,starts_at,ends_at,difficulty')
+      .select('id,title,format,origin,status,starts_at,ends_at,difficulty,is_automated')
       .in('status', ['pending_review', 'open', 'active']).order('created_at', { ascending: false }),
     supabase.from('challenge_submissions')
-      .select('id,challenge_id,team_id,title,details,evidence_url,created_at')
+      .select('id,challenge_id,team_id,title,details,evidence_url,created_at,challenges(is_automated)')
       .eq('review_status', 'pending').order('created_at'),
   ]);
   if (challengeResult.error || submissionResult.error) {
     const error = challengeResult.error || submissionResult.error;
     for (const id of ['#challengeRequests', '#challengeOperations', '#challengeSubmissions']) {
-      $(id).innerHTML = `<div class="p-3">${errorHtml('Challenge schema unavailable. Apply supabase/migrations/20261213_challenges.sql. ' + errMsg(error))}</div>`;
+      $(id).innerHTML = `<div class="p-3">${errorHtml('Challenge schema unavailable. Apply the challenge migrations, including 20261216_automated_challenges.sql. ' + errMsg(error))}</div>`;
     }
     return;
   }
@@ -242,7 +255,10 @@ async function loadChallengeModeration() {
     const action = c.status === 'open'
       ? `<button class="btn btn-sm btn-outline-primary" data-challenge-action="start" data-id="${esc(c.id)}" ${canStart ? '' : 'disabled'}>Start</button>`
       : `<button class="btn btn-sm btn-outline-success" data-challenge-action="finalize" data-id="${esc(c.id)}" ${canFinalize ? '' : 'disabled'}>Finalize & award RKC points + XP</button>`;
-    return `<tr><td><div class="fw-semibold">${esc(c.title)}</div><div class="small text-body-secondary">${esc(c.format)} · ${esc(c.origin)}</div></td><td>${esc(c.status)}</td><td class="small">${esc(formatDay(c.ends_at.slice(0, 10)))}</td><td class="text-end">${action}</td></tr>`;
+    const management = c.is_automated
+      ? '<span class="small text-body-secondary">Starts, scores and rewards automatically</span>'
+      : action;
+    return `<tr><td><div class="fw-semibold">${esc(c.title)}</div><div class="small text-body-secondary">${esc(c.format)} · ${esc(c.origin)}${c.difficulty ? ` · ${esc(c.difficulty)}` : ''}</div></td><td>${esc(c.status)}</td><td class="small">${esc(formatDay(c.ends_at.slice(0, 10)))}</td><td class="text-end">${management}</td></tr>`;
   }).join('')}</tbody></table></div>` : `<div class="p-3 text-body-secondary small">No open challenges to manage.</div>`;
     $('#challengeSubmissions').innerHTML = submissions.length ? `<div class="list-group list-group-flush">${submissions.map((s) => `<div class="list-group-item"><div><div class="fw-semibold">${esc(s.title)}</div><div class="small text-body-secondary">${esc(s.details)}</div>${s.evidence_url ? `<a class="small" href="${esc(s.evidence_url)}" target="_blank" rel="noopener">Open evidence</a>` : ''}</div><form class="submission-review-form d-flex gap-2 align-items-end mt-2" data-id="${esc(s.id)}"><div><label class="form-label small mb-1">Reviewed submission points</label><input class="form-control form-control-sm" type="number" name="score" min="0" max="10000" value="100" required><div class="form-text">Added to activity points.</div></div><button class="btn btn-sm btn-primary" data-review-status="approved">Approve</button><button class="btn btn-sm btn-outline-danger" data-review-status="rejected">Reject</button></form></div>`).join('')}</div>` : `<div class="p-3 text-body-secondary small">No challenge submissions waiting for review.</div>`;
 }

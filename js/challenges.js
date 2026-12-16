@@ -14,6 +14,10 @@ function updateFormatFields() {
   const squad = byId('challengeFormat').value === 'squad';
   byId('squadMinWrap').classList.toggle('d-none', !squad);
   byId('squadMaxWrap').classList.toggle('d-none', !squad);
+  const streakOption = byId('challengeRule').querySelector('option[value="streak_days"]');
+  streakOption.disabled = squad || byId('challengeFormat').value === 'duo';
+  if (streakOption.disabled && byId('challengeRule').value === 'streak_days') byId('challengeRule').value = 'active_days';
+  byId('challengeTargetWrap').classList.toggle('d-none', byId('challengeRule').value === 'deadline_commit');
 }
 
 async function loadAccount(session) {
@@ -75,22 +79,22 @@ async function loadAccount(session) {
 async function loadChallengeRows() {
   byId('challengeList').innerHTML = `<div class="col-12">${loadingHtml('Loading public challenges…')}</div>`;
   const publicQuery = supabase.from('challenges')
-    .select('id,title,description,format,visibility,origin,status,starts_at,ends_at,min_team_size,max_team_size,completion_bonus_xp,difficulty,first_place_points,second_place_points,third_place_points')
+    .select('id,title,description,format,visibility,origin,status,starts_at,ends_at,min_team_size,max_team_size,completion_bonus_xp,difficulty,first_place_points,second_place_points,third_place_points,rule_type,target_active_days,is_automated')
     .eq('visibility', 'public').in('status', ['open', 'active', 'completed']).order('starts_at');
   const privateQuery = state.session
     ? supabase.from('challenges')
-      .select('id,title,description,format,visibility,origin,status,starts_at,ends_at,min_team_size,max_team_size,completion_bonus_xp,difficulty,first_place_points,second_place_points,third_place_points')
+      .select('id,title,description,format,visibility,origin,status,starts_at,ends_at,min_team_size,max_team_size,completion_bonus_xp,difficulty,first_place_points,second_place_points,third_place_points,rule_type,target_active_days,is_automated')
       .eq('visibility', 'invite_only')
       .in('status', ['open', 'active', 'completed']).order('starts_at')
     : Promise.resolve({ data: [], error: null });
   const ownedQuery = state.ownedChallengeIds.size
     ? supabase.from('challenges')
-      .select('id,title,description,format,visibility,origin,status,starts_at,ends_at,min_team_size,max_team_size,completion_bonus_xp,difficulty,first_place_points,second_place_points,third_place_points')
+      .select('id,title,description,format,visibility,origin,status,starts_at,ends_at,min_team_size,max_team_size,completion_bonus_xp,difficulty,first_place_points,second_place_points,third_place_points,rule_type,target_active_days,is_automated')
       .in('id', [...state.ownedChallengeIds])
     : Promise.resolve({ data: [], error: null });
   const [{ data, error }, { data: privateChallenges, error: privateError }, { data: ownedChallenges, error: ownedError }] = await Promise.all([publicQuery, privateQuery, ownedQuery]);
   if (error || privateError || ownedError) {
-    byId('challengeList').innerHTML = `<div class="col-12">${errorHtml('Could not load challenges. Apply the Supabase migrations in order, including 20261214_challenge_activity_scoring.sql. ' + (error || privateError || ownedError).message)}</div>`;
+    byId('challengeList').innerHTML = `<div class="col-12">${errorHtml('Could not load challenges. Apply the Supabase migrations in order, including 20261216_automated_challenges.sql. ' + (error || privateError || ownedError).message)}</div>`;
     return false;
   }
   state.challenges = [...new Map([...(data || []), ...(privateChallenges || []), ...(ownedChallenges || [])].map((c) => [c.id, c])).values()];
@@ -101,7 +105,7 @@ async function loadChallengeRows() {
   const ids = state.challenges.map((c) => c.id);
   const [teamResult, scoreResult] = await Promise.all([
     supabase.from('challenge_teams').select('id,challenge_id,name').in('challenge_id', ids),
-    supabase.from('challenge_results').select('challenge_id,team_id,score,activity_score,submission_score,final_rank').in('challenge_id', ids),
+    supabase.from('challenge_results').select('challenge_id,team_id,score,activity_score,submission_score,final_rank,qualified,completion_time').in('challenge_id', ids),
   ]);
   if (teamResult.error || scoreResult.error) {
     byId('challengeList').innerHTML = `<div class="col-12">${errorHtml((teamResult.error || scoreResult.error).message)}</div>`;
@@ -126,14 +130,17 @@ function renderChallengeCards() {
       const progress = Math.max(5, Math.round((r.score / leadingScore) * 100));
       const place = r.final_rank || index + 1;
       const medal = place === 1 ? '🥇' : place === 2 ? '🥈' : place === 3 ? '🥉' : '🏎️';
-      return `<div class="race-lane"><div class="d-flex justify-content-between gap-2 small"><span class="text-truncate">${medal} ${esc(team?.name || 'Team')}</span><strong class="num">${r.score} pts</strong></div><div class="small text-body-secondary">Activity ${r.activity_score} · reviewed work ${r.submission_score}</div><div class="race-track"><div class="race-fill" style="width:${progress}%"><span class="race-marker" aria-hidden="true">🏎️</span></div></div></div>`;
+      const progressCopy = c.is_automated
+        ? `${r.qualified ? 'Qualified' : 'Progress'} · ${r.activity_score} activity points${r.completion_time ? ` · completed ${esc(when(r.completion_time))}` : ''}`
+        : `Activity ${r.activity_score} · reviewed work ${r.submission_score}`;
+      return `<div class="race-lane"><div class="d-flex justify-content-between gap-2 small"><span class="text-truncate">${medal} ${esc(team?.name || 'Team')}</span><strong class="num">${r.score} pts</strong></div><div class="small text-body-secondary">${progressCopy}</div><div class="race-track"><div class="race-fill" style="width:${progress}%"><span class="race-marker" aria-hidden="true">🏎️</span></div></div></div>`;
     }).join('')}</div>` : '<p class="small text-body-secondary mt-3 mb-0">Activity standings appear when linked members record active days.</p>';
     let action = '';
     if (current?.membership_status === 'invited') {
       action = `<div class="alert alert-info py-2 mt-3 mb-0">You have a team invitation. Respond in My invitations above.</div>`;
     } else if (!state.profile || state.profile.approval_status !== 'approved') {
       action = '';
-    } else if (!current && c.status === 'open' && notEnded(c)) {
+    } else if (!current && ['open', 'active'].includes(c.status) && notEnded(c)) {
       action = c.format === 'solo'
         ? c.visibility === 'public'
           ? `<button class="btn btn-sm btn-primary mt-3" data-action="join-solo" data-challenge="${c.id}">Join solo</button>`
@@ -146,7 +153,7 @@ function renderChallengeCards() {
       if (current.member_role === 'captain' && ['open', 'active'].includes(c.status) && notEnded(c) && c.format !== 'solo') {
         actions.push(`<form class="invite-form mt-3 d-flex gap-2" data-team="${current.team_id}"><select class="form-select form-select-sm" name="user_id" required><option value="">Invite an approved contributor…</option>${state.directory.map((p) => `<option value="${esc(p.user_id)}">${esc(p.display_name)}${p.github_username ? ` · @${esc(p.github_username)}` : ''}</option>`).join('')}</select><button class="btn btn-sm btn-outline-primary text-nowrap">Invite</button></form>`);
       }
-      if (c.status === 'active' && within(c)) {
+      if (!c.is_automated && c.status === 'active' && within(c)) {
         actions.push(`<form class="submission-form mt-3" data-team="${current.team_id}"><label class="form-label small">Submit challenge work</label><input class="form-control form-control-sm mb-2" name="title" maxlength="120" minlength="3" required placeholder="Submission title"><textarea class="form-control form-control-sm mb-2" name="details" rows="2" minlength="10" maxlength="5000" required placeholder="What did you build?"></textarea><input class="form-control form-control-sm mb-2" name="evidence_url" type="url" placeholder="Evidence link (optional)"><button class="btn btn-sm btn-primary">Submit for review</button></form>`);
       }
       action = actions.join('');
@@ -155,10 +162,14 @@ function renderChallengeCards() {
     const statusClass = c.status === 'active' ? 'success' : c.status === 'completed' ? 'secondary' : 'primary';
     const difficulty = c.difficulty || 'easy';
     const rewards = `<div class="small text-body-secondary mt-1">${esc(difficulty[0].toUpperCase() + difficulty.slice(1))} · RKC placement rewards: 1st +${c.first_place_points || 0} · 2nd +${c.second_place_points || 0} · 3rd +${c.third_place_points || 0} points per linked member</div>`;
+    const ruleCopy = c.rule_type === 'deadline_commit' ? 'Make at least one qualifying commit before the deadline'
+      : c.rule_type === 'streak_days' ? `${c.target_active_days} consecutive active days`
+        : `${c.target_active_days} active days per accepted member`;
     return `<div class="col-lg-6"><article class="card h-100 challenge-card"><div class="card-body">
       <div class="d-flex justify-content-between align-items-start gap-2"><div><div class="d-flex gap-2 align-items-center mb-2"><span class="badge text-bg-${statusClass}">${esc(c.status)}</span><span class="badge text-bg-light border">${esc(format)}</span></div><h3 class="h5 fw-semibold">${esc(c.title)}</h3></div><span class="challenge-flag" aria-hidden="true">🏁</span></div>
       <p class="text-body-secondary">${esc(c.description)}</p><div class="small text-body-secondary"><i class="bi bi-calendar-event me-1"></i>${esc(when(c.starts_at))} – ${esc(when(c.ends_at))}</div>
       <div class="small text-body-secondary mt-1"><i class="bi bi-people me-1"></i>${teams.length} team${teams.length === 1 ? '' : 's'} · ${esc(c.origin === 'platform' ? 'RKC challenge' : 'Community challenge')}</div>
+      <div class="small mt-1"><i class="bi bi-check2-circle me-1"></i>${esc(ruleCopy)}${c.is_automated ? ' · verified automatically' : ''}</div>
       ${rewards}
       ${action}${rows}
     </div></article></div>`;
@@ -196,6 +207,7 @@ async function refresh() {
 function showActionError(error) { pageMessage('danger', error?.message || 'The action could not be completed.'); }
 
 byId('challengeFormat').addEventListener('change', updateFormatFields);
+byId('challengeRule').addEventListener('change', updateFormatFields);
 updateFormatFields();
 
 byId('createChallengeForm').addEventListener('submit', async (event) => {
@@ -206,7 +218,8 @@ byId('createChallengeForm').addEventListener('submit', async (event) => {
   if (format === 'squad' && min > max) { message('createChallengeMessage', 'danger', 'Squad minimum cannot exceed its maximum.'); return; }
   const button = byId('createChallengeButton');
   button.disabled = true;
-  const { data, error } = await supabase.rpc('rkc_create_community_challenge', {
+  const ruleType = byId('challengeRule').value;
+  const { data, error } = await supabase.rpc('rkc_create_automated_community_challenge', {
     p_title: byId('challengeTitle').value.trim(),
     p_description: byId('challengeDescription').value.trim(),
     p_format: format,
@@ -216,10 +229,12 @@ byId('createChallengeForm').addEventListener('submit', async (event) => {
     p_min_team_size: min,
     p_max_team_size: max,
     p_difficulty: byId('challengeDifficulty').value,
+    p_rule_type: ruleType,
+    p_target_active_days: ruleType === 'deadline_commit' ? 1 : Number(byId('challengeTargetDays').value),
   });
   button.disabled = false;
   if (error) { message('createChallengeMessage', 'danger', error.message); return; }
-  message('createChallengeMessage', 'success', `Challenge published and open to participants (${String(data).slice(0, 8)}…).`);
+  message('createChallengeMessage', 'success', `Challenge published. Scoring and final rewards will run automatically (${String(data).slice(0, 8)}…).`);
   event.currentTarget.reset();
   updateFormatFields();
 });

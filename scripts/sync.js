@@ -105,6 +105,20 @@ const results = await syncAll(students, {
   ? `  ✓ @${r.student.github_username}: ${r.unique} commits in ${r.from}..${r.to}, ${r.inserted} new`
   : `  ✗ @${r.student.github_username}: ${r.error.message}`));
 
+// Use the existing hourly sync workflow to advance scheduled challenges after activity sync.
+try {
+  const summary = await rest('rpc/rkc_process_automated_challenges', { method: 'POST', body: {} });
+  console.log(`Challenge automation: ${JSON.stringify(summary)}`);
+} catch (err) {
+  // Keep ordinary activity sync healthy until the challenge automation migration is applied.
+  const message = err.message || String(err);
+  if (/PGRST202|404|Could not find the function/i.test(message)) {
+    console.warn('Challenge automation is not installed yet; apply supabase/migrations/20261216_automated_challenges.sql.');
+  } else {
+    console.warn(`Challenge automation could not run: ${message.slice(0, 300)}`);
+  }
+}
+
 const failed = results.filter((r) => !r.ok).length + (students.length - results.length);
 
 // In GitHub Actions, surface per-contributor problems as warnings on the run page
