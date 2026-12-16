@@ -17,7 +17,7 @@ It is hosted for free on **GitHub Pages**, and a **GitHub Actions** job syncs co
 |---|---|
 | Dashboard (`index.html`) | Public leaderboard, contributor profiles, activity summaries, streaks, milestones and charts. No login required. |
 | Contributor accounts (`account.html`) | Login or request an account. New accounts remain pending until an administrator approves them. |
-| Challenges (`challenges.html`) | Browse public challenges, join Solo, create Duo/Squad teams, invite approved contributors, submit work and view standings. |
+| Challenges (`challenges.html`) | Browse public challenges, join Solo, create Duo/Squad teams, invite approved contributors and view automatic standings. |
 | Admin (`admin.html`) | Separate sign in, contributor account approvals, contributor management and GitHub activity sync. |
 | Hourly sync (`.github/workflows/sync.yml`) | Fetches new commits for everyone, every hour, without anyone clicking Refresh. |
 
@@ -202,7 +202,11 @@ challenges, teams, invitations, submissions, standings, XP and badges. Then run
 [`supabase/migrations/20261214_challenge_activity_scoring.sql`](supabase/migrations/20261214_challenge_activity_scoring.sql)
 to enable automatic activity-based challenge scoring and placement rewards. These migrations are additive; `daily_activity`
 remains the source of personal activity points, active days and streaks, while finalized placement rewards are kept in
-a separate ledger and included in main leaderboard point totals.
+a separate ledger and included in main leaderboard point totals. Finally, run
+[`supabase/migrations/20261216_automated_challenges.sql`](supabase/migrations/20261216_automated_challenges.sql)
+to enable structured activity rules, automatic challenge creation, ranking and rewards. Run migrations in this order:
+`20261213_accounts.sql`, `20261213_challenges.sql`, `20261214_challenge_activity_scoring.sql`, then
+`20261216_automated_challenges.sql`.
 
 In **Authentication → Providers → Email**, allow signups and disable email confirmations. This enables registration
 without email verification. New accounts are created as `pending`; an administrator changes their status from the
@@ -214,10 +218,18 @@ verify email or GitHub account ownership.
 ### Challenge rules in this first release
 - Public challenge cards and standings can be read without login. Invite-only challenge details are limited to the
   creator, invited members and admins.
-- Approved contributors can publish community challenges immediately. They choose the format, duration, visibility and
-  difficulty; there is no pre-publication admin approval. Admins can also create curated platform challenges.
+- The existing hourly GitHub Actions sync also creates the current and next daily and weekly RKC challenges, starts them
+  at their scheduled time, and finalizes them after activity has synced past the deadline. The workflow may process a
+  start or finish up to about an hour after its scheduled time.
+- Approved contributors can publish community challenges immediately. They choose Solo/Duo/Squad, duration, visibility,
+  difficulty, and one structured rule: at least one qualifying commit before a deadline, a target number of active days,
+  or (Solo only) consecutive active days. Rules are checked against linked RKC activity, not a free-form code-quality
+  review. Every accepted member must qualify for the team's result.
+- Daily RKC challenges ask for one qualifying commit that day. Weekly RKC challenges ask for activity on five separate
+  days that week. Both are Solo, use fixed difficulty rewards and are generated automatically.
 - Solo entries have one player, Duo entries have two, and Squad entries use configured minimum/maximum sizes (2–10).
-  Captains invite approved accounts; invitations must be accepted before a team can qualify to start.
+  Captains invite approved accounts. The challenge starts on schedule; invited members must accept to count toward a
+  team, and every accepted member must meet the selected activity rule for an automated team result to qualify.
 - Teams automatically earn 10 challenge points per active calendar day for each accepted member linked to an existing
   RKC contributor, from the later of the challenge start date or that member's acceptance date through the challenge
   end date (RKC timezone). Multiple commits on one date count as one active day. Admin-reviewed submission points add
@@ -228,9 +240,9 @@ verify email or GitHub account ownership.
   added to the contributor's main RKC leaderboard total on the award date. Only teams with a positive score qualify.
   Reward points do not modify `daily_activity`, active-day counts, or streaks; the activity chart continues to show
   activity points only.
-- Admins start challenges, review submitted work with additional points, and finalize results after the scheduled end
-  time. Final standings are ranked by the combined score. Eligible finishers receive the configured XP completion
-  bonus and challenge badges.
+- New automated challenges start, rank and award results without admin review. Their ranking uses activity points, then
+  earliest verified completion time as a tie-breaker. Existing legacy challenges keep their prior manual workflow.
+  Curated platform challenges may also grant configured XP and challenge badges to eligible finishers.
 - XP is separate from RKC daily points. In this release, each 100 XP advances one level. Challenge badges include
   First Finish, Racing Champion and Squad Builder.
 - The challenge page refreshes standings every 60 seconds. Racing lanes animate score changes and respect reduced motion.
