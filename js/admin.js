@@ -234,7 +234,7 @@ async function loadChallengeModeration() {
       .select('id,title,format,origin,status,starts_at,ends_at,difficulty,is_automated')
       .in('status', ['pending_review', 'open', 'active']).order('created_at', { ascending: false }),
     supabase.from('challenge_submissions')
-      .select('id,challenge_id,team_id,title,details,evidence_url,created_at,challenges(is_automated)')
+      .select('id,challenge_id,team_id,title,details,evidence_url,created_at')
       .eq('review_status', 'pending').order('created_at'),
   ]);
   if (challengeResult.error || submissionResult.error) {
