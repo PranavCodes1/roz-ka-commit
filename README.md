@@ -213,7 +213,10 @@ without email verification. New accounts are created as `pending`; an administra
 admin page. There is no public admin registration. Registration does not claim or modify an existing leaderboard
 record. Admins review requests themselves and link an approved account to the matching public contributor when
 satisfied; the mapping is stored separately from the public leaderboard record. The site does not automatically
-verify email or GitHub account ownership.
+verify email or GitHub account ownership. Apply
+[`supabase/migrations/20261217_admin_registration_details.sql`](supabase/migrations/20261217_admin_registration_details.sql)
+after the account migration so administrators can review the submitted email, display name and GitHub username. The
+email is returned only through an admin-checked database function and is not added to public profile access.
 
 ### Challenge rules in this first release
 - Public challenge cards and standings can be read without login. Invite-only challenge details are limited to the
