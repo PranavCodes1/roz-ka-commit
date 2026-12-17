@@ -103,14 +103,12 @@ async function loadAccountRequests() {
   const box = $('#accountRequests');
   box.innerHTML = loadingHtml('Loading contributor accounts…');
   const [profilesResult, linksResult] = await Promise.all([
-    supabase.from('contributor_profiles')
-      .select('user_id, display_name, github_username, approval_status, created_at, review_note')
-      .order('created_at', { ascending: false }),
+    supabase.rpc('rkc_admin_list_contributor_requests'),
     supabase.from('student_accounts').select('user_id,student_id'),
   ]);
   if (profilesResult.error || linksResult.error) {
     const error = profilesResult.error || linksResult.error;
-    box.innerHTML = `<div class="p-3">${errorHtml('Could not load contributor accounts. Apply supabase/migrations/20261213_accounts.sql first. ' + errMsg(error))}</div>`;
+    box.innerHTML = `<div class="p-3">${errorHtml('Could not load contributor details. Apply supabase/migrations/20261217_admin_registration_details.sql after the account migration. ' + errMsg(error))}</div>`;
     return;
   }
   state.accountRequests = profilesResult.data || [];
@@ -127,7 +125,7 @@ function renderAccountRequests() {
     return;
   }
   $('#accountRequests').innerHTML = `<div class="table-responsive"><table class="table align-middle mb-0">
-    <thead><tr><th>Contributor</th><th>Status</th><th class="d-none d-md-table-cell">Registered</th><th class="text-end">Review</th></tr></thead>
+    <thead><tr><th>Submitted details</th><th>Status</th><th class="d-none d-md-table-cell">Registered</th><th class="text-end">Review</th></tr></thead>
     <tbody>${rows.map((p) => {
       const actions = p.approval_status === 'approved'
         ? `<button class="btn btn-sm btn-outline-warning" data-account-status="suspended" data-account-id="${esc(p.user_id)}">Suspend</button>`
@@ -145,7 +143,7 @@ function renderAccountRequests() {
         linkAction = `<button class="btn btn-sm btn-outline-primary mt-1" data-account-link="link" data-account-id="${esc(p.user_id)}" data-student-id="${matchingStudent.id}">Link to @${esc(matchingStudent.github_username)}</button>`;
       }
       return `<tr>
-        <td><div class="fw-semibold">${esc(p.display_name)}</div><div class="small text-body-secondary">${p.github_username ? `@${esc(p.github_username)} · ` : ''}<span class="font-monospace">${esc(p.user_id.slice(0, 8))}…</span></div>${p.review_note ? `<div class="small text-body-secondary">${esc(p.review_note)}</div>` : ''}${linkAction}</td>
+        <td><div class="fw-semibold">${esc(p.display_name)}</div><div class="small">Email: ${esc(p.email || 'Not provided')}</div><div class="small text-body-secondary">GitHub: ${p.github_username ? `@${esc(p.github_username)}` : 'Not provided'} · <span class="font-monospace">ID ${esc(p.user_id.slice(0, 8))}…</span></div>${p.review_note ? `<div class="small text-body-secondary">${esc(p.review_note)}</div>` : ''}${linkAction}</td>
         <td><span class="badge text-bg-${p.approval_status === 'approved' ? 'success' : p.approval_status === 'pending' ? 'warning' : p.approval_status === 'suspended' ? 'secondary' : 'danger'}">${esc(p.approval_status)}</span></td>
         <td class="small text-body-secondary d-none d-md-table-cell">${esc(formatDay(p.created_at.slice(0, 10)))}</td>
         <td class="text-end text-nowrap">${actions}</td>
