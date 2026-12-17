@@ -44,7 +44,7 @@ async function showAccount(session) {
 
   byId('accountHeading').textContent = `Welcome, ${profile.display_name}`;
   const state = {
-    pending: ['warning', 'Your registration is awaiting administrator approval. You can still browse the public leaderboard.'],
+    pending: ['warning', 'Your account is under administrator review. Please try again later after it is approved. You can still browse the public leaderboard while you wait.'],
     approved: ['success', 'Your contributor account is approved. Your public leaderboard data stays available, and you can join challenges.'],
     rejected: ['danger', 'Your registration was not approved. Contact an RKC administrator if you think this is a mistake.'],
     suspended: ['secondary', 'This account is currently suspended from participation. Contact an RKC administrator for help.'],
@@ -91,8 +91,23 @@ byId('loginForm').addEventListener('submit', async (event) => {
     password: byId('loginPassword').value,
   });
   button.disabled = false;
-  if (error) setMessage('loginMessage', 'danger', error.message);
-  else byId('loginPassword').value = '';
+  if (error) {
+    if (/invalid login credentials|invalid_credentials|user not found/i.test(`${error.code || ''} ${error.message || ''}`)) {
+      setMessage('loginMessage', 'danger', 'We could not sign you in. Check your email and password. If you have not registered yet, create an account first.');
+      const registerButton = document.createElement('button');
+      registerButton.type = 'button';
+      registerButton.className = 'btn btn-sm btn-outline-primary mt-2';
+      registerButton.textContent = 'Register an account';
+      registerButton.addEventListener('click', () => {
+        byId('registerEmail').value = byId('loginEmail').value.trim();
+        selectTab('register');
+        byId('registerName').focus();
+      });
+      byId('loginMessage').querySelector('.alert')?.append(registerButton);
+    } else {
+      setMessage('loginMessage', 'danger', error.message || 'Sign-in failed. Please try again.');
+    }
+  } else byId('loginPassword').value = '';
 });
 
 byId('registerForm').addEventListener('submit', async (event) => {
@@ -113,13 +128,28 @@ byId('registerForm').addEventListener('submit', async (event) => {
   });
   button.disabled = false;
   if (error) {
-    setMessage('registerMessage', 'danger', error.message);
+    if (/already registered|already exists|user_already_exists/i.test(`${error.code || ''} ${error.message || ''}`)) {
+      setMessage('registerMessage', 'warning', 'An account may already exist for this email. Try logging in instead.');
+      const loginButton = document.createElement('button');
+      loginButton.type = 'button';
+      loginButton.className = 'btn btn-sm btn-outline-primary mt-2';
+      loginButton.textContent = 'Go to login';
+      loginButton.addEventListener('click', () => {
+        byId('loginEmail').value = byId('registerEmail').value.trim();
+        selectTab('login');
+        byId('loginPassword').focus();
+      });
+      byId('registerMessage').querySelector('.alert')?.append(loginButton);
+    } else {
+      setMessage('registerMessage', 'danger', error.message || 'Registration failed. Please try again.');
+    }
     return;
   }
   byId('registerPassword').value = '';
   if (data.session) {
     await showAccount(data.session);
   } else {
+    byId('loginEmail').value = byId('registerEmail').value.trim();
     byId('pageAlert').innerHTML = `<div class="alert alert-success" role="status">${esc('Your account request was created. Configure Supabase with email confirmations disabled for RKC’s no-verification signup flow, then sign in here to see your approval status.')}</div>`;
     selectTab('login');
   }
