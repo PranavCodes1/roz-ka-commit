@@ -217,6 +217,9 @@ verify email or GitHub account ownership. Apply
 [`supabase/migrations/20261217_admin_registration_details.sql`](supabase/migrations/20261217_admin_registration_details.sql)
 after the account migration so administrators can review the submitted email, display name and GitHub username. The
 email is returned only through an admin-checked database function and is not added to public profile access.
+Apply [`supabase/migrations/20261218_admin_challenge_deletion.sql`](supabase/migrations/20261218_admin_challenge_deletion.sql)
+after `20261216_automated_challenges.sql` to enable permanent admin deletion for challenges in every status. Deleting a challenge
+removes its competition data and rewards; deleted recurring daily/weekly challenges are not recreated by the scheduler.
 
 ### Challenge rules in this first release
 - Public challenge cards and standings can be read without login. Invite-only challenge details are limited to the
