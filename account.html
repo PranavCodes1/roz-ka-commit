@@ -24,7 +24,7 @@
     </div>
   </nav>
 
-  <main class="container py-5" style="max-width: 760px">
+  <main class="container py-5" style="max-width: 960px">
     <header class="page-header mb-4">
       <div><h1 class="page-title">Contributor account</h1><p class="page-sub mb-0">Join the challenge community while the public leaderboard stays open to everyone.</p></div>
     </header>
@@ -67,6 +67,15 @@
         </div>
         <hr>
         <div id="accountStatus"></div>
+        <section id="personalDashboard" class="d-none mt-4" aria-label="Personal dashboard">
+          <h3 class="h5 fw-semibold">Your dashboard</h3>
+          <div id="dashboardStats" class="row g-2 mb-4"></div>
+          <h4 class="h6 fw-semibold">Level and badges</h4>
+          <div id="dashboardLevel" class="mb-3"></div>
+          <div id="dashboardBadges" class="d-flex flex-wrap gap-2 mb-4"></div>
+          <h4 class="h6 fw-semibold">Challenge history</h4>
+          <div id="dashboardHistory" aria-live="polite"></div>
+        </section>
         <a class="btn btn-sm btn-ghost mt-3" href="./"><i class="bi bi-arrow-left me-1"></i>Return to public leaderboard</a>
       </div>
     </section>
