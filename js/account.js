@@ -26,11 +26,85 @@ function selectTab(tab) {
 function showSignedOut() {
   byId('authView').classList.remove('d-none');
   byId('accountView').classList.add('d-none');
+  byId('personalDashboard').classList.add('d-none');
+}
+
+async function loadDashboard(userId) {
+  const dashboard = byId('personalDashboard');
+  dashboard.classList.remove('d-none');
+  byId('dashboardStats').innerHTML = '<div class="text-body-secondary">Loading your progress…</div>';
+  byId('dashboardLevel').innerHTML = '';
+  byId('dashboardBadges').innerHTML = '';
+  byId('dashboardHistory').innerHTML = 'Loading challenge history…';
+  const [link, xp, badges, memberships] = await Promise.all([
+    supabase.from('student_accounts').select('student_id').eq('user_id', userId).maybeSingle(),
+    supabase.from('xp_events').select('xp_delta').eq('user_id', userId),
+    supabase.from('user_badges').select('badge_key,awarded_at,badge_catalog(name,icon,description)').eq('user_id', userId).order('awarded_at', { ascending: false }),
+    supabase.from('challenge_team_members').select('challenge_id,team_id,membership_status').eq('user_id', userId).eq('membership_status', 'accepted'),
+  ]);
+  const xpTotal = Math.max(0, (xp.data || []).reduce((sum, row) => sum + row.xp_delta, 0));
+  const level = Math.floor(xpTotal / 100) + 1;
+  byId('dashboardLevel').innerHTML = xp.error ? errorHtml('Could not load XP: ' + xp.error.message)
+    : `<div class="d-flex justify-content-between small mb-1"><strong>Level ${level}</strong><span>${xpTotal} XP · ${100 - xpTotal % 100} XP to next level</span></div><div class="progress" role="progressbar" aria-label="Level progress" aria-valuenow="${xpTotal % 100}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${xpTotal % 100}%"></div></div>`;
+  byId('dashboardBadges').innerHTML = badges.error ? errorHtml('Could not load badges: ' + badges.error.message)
+    : (badges.data || []).length ? badges.data.map(({ badge_catalog: badge }) => badge ? `<span class="badge text-bg-light border" title="${esc(badge.description)}">${esc(badge.icon)} ${esc(badge.name)}</span>` : '').join('')
+      : '<span class="small text-body-secondary">Complete a challenge to earn your first badge.</span>';
+
+  if (link.error) {
+    byId('dashboardStats').innerHTML = errorHtml('Could not load linked progress: ' + link.error.message);
+  } else if (!link.data) {
+    byId('dashboardStats').innerHTML = '<div class="small text-body-secondary">An admin needs to link your public RKC profile to show activity and points.</div>';
+  } else {
+    const studentId = link.data.student_id;
+    const [activity, awards] = await Promise.all([
+      supabase.from('daily_activity').select('activity_date,commit_count,points').eq('student_id', studentId).order('activity_date'),
+      supabase.from('challenge_point_awards').select('points').eq('student_id', studentId),
+    ]);
+    if (activity.error || awards.error) {
+      byId('dashboardStats').innerHTML = errorHtml('Could not load points: ' + (activity.error || awards.error).message);
+    } else {
+      const rows = activity.data || [];
+      const active = rows.filter((row) => row.commit_count > 0);
+      const streak = computeStreaks(active.map((row) => row.activity_date), todayIn(CONFIG.TIMEZONE));
+      const activityPoints = rows.reduce((sum, row) => sum + row.points, 0);
+      const challengePoints = (awards.data || []).reduce((sum, row) => sum + row.points, 0);
+      const stats = [['Total RKC points', activityPoints + challengePoints], ['Activity points', activityPoints], ['Challenge points', challengePoints], ['Active days', active.length], ['Current streak', streak.current], ['Commits', rows.reduce((sum, row) => sum + row.commit_count, 0)]];
+      byId('dashboardStats').innerHTML = stats.map(([label, value]) => `<div class="col-6 col-md-4"><div class="dashboard-stat"><div class="small text-body-secondary">${esc(label)}</div><strong>${value}</strong></div></div>`).join('');
+    }
+  }
+  if (memberships.error) {
+    byId('dashboardHistory').innerHTML = errorHtml('Could not load challenge history: ' + memberships.error.message);
+    return;
+  }
+  const entries = memberships.data || [];
+  if (!entries.length) {
+    byId('dashboardHistory').innerHTML = '<p class="small text-body-secondary">No challenges joined yet. <a href="challenges.html">Browse challenges</a></p>';
+    return;
+  }
+  const ids = entries.map((entry) => entry.challenge_id);
+  const [challenges, results] = await Promise.all([
+    supabase.from('challenges').select('id,title,format,status,ends_at').in('id', ids),
+    supabase.from('challenge_results').select('challenge_id,team_id,score,final_rank,qualified').in('challenge_id', ids),
+  ]);
+  if (challenges.error || results.error) {
+    byId('dashboardHistory').innerHTML = errorHtml('Could not load challenge results: ' + (challenges.error || results.error).message);
+    return;
+  }
+  const challengeById = new Map((challenges.data || []).map((c) => [c.id, c]));
+  const resultByTeam = new Map((results.data || []).map((r) => [r.team_id, r]));
+  const history = entries.map((entry) => ({ challenge: challengeById.get(entry.challenge_id), result: resultByTeam.get(entry.team_id) }))
+    .filter(({ challenge }) => challenge).sort((a, b) => b.challenge.ends_at.localeCompare(a.challenge.ends_at));
+  byId('dashboardHistory').innerHTML = history.length ? `<div class="list-group">${history.map(({ challenge, result }) => {
+    const outcome = challenge.status === 'completed' && result?.final_rank ? `#${result.final_rank} place`
+      : challenge.status === 'completed' ? 'Finished' : challenge.status;
+    return `<div class="list-group-item d-flex justify-content-between align-items-center gap-2"><div><strong>${esc(challenge.title)}</strong><div class="small text-body-secondary">${esc(challenge.format)} · ${esc(new Date(challenge.ends_at).toLocaleDateString())}</div></div><div class="text-end"><span class="badge text-bg-secondary">${esc(outcome)}</span>${result ? `<div class="small">${result.score} pts</div>` : ''}</div></div>`;
+  }).join('')}</div>` : '<p class="small text-body-secondary">No visible challenge history.</p>';
 }
 
 async function showAccount(session) {
   byId('authView').classList.add('d-none');
   byId('accountView').classList.remove('d-none');
+  byId('personalDashboard').classList.add('d-none');
   byId('accountEmail').textContent = session.user.email || 'Signed in';
   byId('accountStatus').innerHTML = '<div class="text-body-secondary">Loading account status…</div>';
 
@@ -51,29 +125,9 @@ async function showAccount(session) {
   }[profile.approval_status] || ['secondary', 'Account status unavailable.'];
   const github = profile.github_username ? `<div class="small text-body-secondary mt-2">GitHub: <span class="font-monospace">@${esc(profile.github_username)}</span></div>` : '';
   const note = profile.review_note ? `<div class="small mt-2"><strong>Administrator note:</strong> ${esc(profile.review_note)}</div>` : '';
-  let linkedStats = '';
-  if (profile.approval_status === 'approved') {
-    const { data: link } = await supabase.from('student_accounts').select('student_id').eq('user_id', session.user.id).maybeSingle();
-    if (link) {
-      const { data: activity, error: activityError } = await supabase.from('daily_activity')
-        .select('activity_date,commit_count,points').eq('student_id', link.student_id).order('activity_date');
-      if (!activityError) {
-        const { data: challengeAwards } = await supabase.from('challenge_point_awards')
-          .select('points').eq('student_id', link.student_id);
-        const active = (activity || []).filter((row) => row.commit_count > 0);
-        const streaks = computeStreaks(active.map((row) => row.activity_date), todayIn(CONFIG.TIMEZONE));
-        const activityPoints = (activity || []).reduce((sum, row) => sum + row.points, 0);
-        const challengePoints = (challengeAwards || []).reduce((sum, row) => sum + row.points, 0);
-        const points = activityPoints + challengePoints;
-        const commits = (activity || []).reduce((sum, row) => sum + row.commit_count, 0);
-        linkedStats = `<div class="card mt-3"><div class="card-body"><h3 class="h6 fw-semibold">Linked RKC progress</h3><div class="row g-2 mt-1"><div class="col-6 col-md-3"><div class="small text-body-secondary">Total points</div><strong>${points}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Challenge points</div><strong>${challengePoints}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Active days</div><strong>${active.length}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Current streak</div><strong>${streaks.current}</strong></div><div class="col-6 col-md-3"><div class="small text-body-secondary">Commits</div><strong>${commits}</strong></div></div></div></div>`;
-      }
-    } else {
-      linkedStats = `<div class="alert alert-light border mt-3 mb-0 small">Your GitHub handle has not been linked to a public leaderboard profile yet. An administrator can link it after checking the matching handle.</div>`;
-    }
-  }
   const challengeLink = profile.approval_status === 'approved' ? '<a class="btn btn-sm btn-primary mt-3" href="challenges.html"><i class="bi bi-flag me-1"></i>Browse challenges</a>' : '';
-  byId('accountStatus').innerHTML = `<div class="alert alert-${state[0]} mb-0"><strong>${esc(profile.approval_status[0].toUpperCase() + profile.approval_status.slice(1))}</strong><div>${esc(state[1])}</div>${github}${note}</div>${linkedStats}${challengeLink}`;
+  byId('accountStatus').innerHTML = `<div class="alert alert-${state[0]} mb-0"><strong>${esc(profile.approval_status[0].toUpperCase() + profile.approval_status.slice(1))}</strong><div>${esc(state[1])}</div>${github}${note}</div>${challengeLink}`;
+  if (profile.approval_status === 'approved') await loadDashboard(session.user.id);
 }
 
 byId('loginTab').addEventListener('click', () => selectTab('login'));
