@@ -117,24 +117,39 @@ async function loadChallengeRows() {
   return true;
 }
 
+function renderRace(challenge, teamById) {
+  const standings = state.results.filter((r) => r.challenge_id === challenge.id)
+    .sort((a, b) => (a.final_rank ?? Infinity) - (b.final_rank ?? Infinity)
+      || Number(b.qualified) - Number(a.qualified) || b.score - a.score
+      || (a.completion_time || '9999').localeCompare(b.completion_time || '9999'));
+  if (!standings.length) return '<p class="small text-body-secondary mt-3 mb-0">Race positions appear when participants record activity.</p>';
+  const leadingScore = Math.max(1, ...standings.map((r) => r.score));
+  const finished = challenge.status === 'completed';
+  const medals = ['🥇', '🥈', '🥉'];
+  const podium = finished ? standings.filter((r) => r.final_rank >= 1 && r.final_rank <= 3) : [];
+  const results = podium.length ? `<div class="race-podium" aria-label="Final podium">${podium.map((r) => `<div class="podium-place"><span aria-hidden="true">${medals[r.final_rank - 1]}</span><strong>#${r.final_rank} ${esc(teamById.get(r.team_id)?.name || 'Team')}</strong><small>+${[challenge.first_place_points, challenge.second_place_points, challenge.third_place_points][r.final_rank - 1] || 0} RKC points per member</small></div>`).join('')}</div>` : '';
+  const lanes = standings.map((r, index) => {
+    const place = r.final_rank || index + 1;
+    const progress = Math.round((r.score / leadingScore) * 100);
+    const detail = challenge.is_automated
+      ? (r.qualified ? 'Qualified' : 'In progress')
+      : `Activity ${r.activity_score} · reviewed work ${r.submission_score}`;
+    return `<div class="race-lane race-color-${index % 5}">
+      <div class="race-lane-label"><span><b>#${place}</b> ${esc(teamById.get(r.team_id)?.name || 'Team')}</span><strong>${r.score} pts</strong></div>
+      <div class="race-track" aria-hidden="true"><div class="race-fill" style="width:${progress}%"></div><span class="race-marker" style="--position:${progress}%">🏎️</span><span class="race-finish"></span></div>
+      <div class="race-detail">${esc(detail)}${r.completion_time ? ` · ${esc(when(r.completion_time))}` : ''}</div>
+    </div>`;
+  }).join('');
+  return `<div class="race-panel"><div class="race-heading"><strong>🏁 ${finished ? 'Final standings' : 'Race standings'}</strong><span>${standings.length} entries</span></div>${results}<div class="race-board">${lanes}</div><p class="race-caption">Track length shows score relative to the leader.</p></div>`;
+}
+
 function renderChallengeCards() {
   const teamById = new Map(state.teams.map((t) => [t.id, t]));
   const membershipByChallenge = new Map(state.memberships.map((m) => [m.challenge_id, m]));
   byId('challengeList').innerHTML = state.challenges.map((c) => {
     const current = membershipByChallenge.get(c.id);
     const teams = state.teams.filter((t) => t.challenge_id === c.id);
-    const standings = state.results.filter((r) => r.challenge_id === c.id).sort((a, b) => b.score - a.score);
-    const leadingScore = Math.max(1, ...standings.map((r) => r.score));
-    const rows = standings.length ? `<div class="race-board mt-3" aria-label="Challenge standings">${standings.slice(0, 5).map((r, index) => {
-      const team = teamById.get(r.team_id);
-      const progress = Math.max(5, Math.round((r.score / leadingScore) * 100));
-      const place = r.final_rank || index + 1;
-      const medal = place === 1 ? '🥇' : place === 2 ? '🥈' : place === 3 ? '🥉' : '🏎️';
-      const progressCopy = c.is_automated
-        ? `${r.qualified ? 'Qualified' : 'Progress'} · ${r.activity_score} activity points${r.completion_time ? ` · completed ${esc(when(r.completion_time))}` : ''}`
-        : `Activity ${r.activity_score} · reviewed work ${r.submission_score}`;
-      return `<div class="race-lane"><div class="d-flex justify-content-between gap-2 small"><span class="text-truncate">${medal} ${esc(team?.name || 'Team')}</span><strong class="num">${r.score} pts</strong></div><div class="small text-body-secondary">${progressCopy}</div><div class="race-track"><div class="race-fill" style="width:${progress}%"><span class="race-marker" aria-hidden="true">🏎️</span></div></div></div>`;
-    }).join('')}</div>` : '<p class="small text-body-secondary mt-3 mb-0">Activity standings appear when linked members record active days.</p>';
+    const rows = renderRace(c, teamById);
     let action = '';
     if (current?.membership_status === 'invited') {
       action = `<div class="alert alert-info py-2 mt-3 mb-0">You have a team invitation. Respond in My invitations above.</div>`;
