@@ -313,12 +313,31 @@ body {
 .challenge-card:hover { border-color: var(--app-accent); transform: translateY(-2px); }
 .challenge-flag { font-size: 1.5rem; line-height: 1; }
 .challenge-xp { padding: 0.45rem 0.7rem; border: 1px solid var(--app-border); border-radius: 999px; background: var(--app-surface); }
-.race-board { display: grid; gap: 0.65rem; }
-.race-lane { min-width: 0; }
-.race-track { height: 0.65rem; margin-top: 0.25rem; border-radius: 999px; overflow: visible; background: var(--app-subtle); border: 1px solid var(--app-border); }
-.race-fill { position: relative; height: 100%; min-width: 5%; border-radius: inherit; background: linear-gradient(90deg, var(--app-accent), #facc15); transition: width 450ms ease; }
-.race-marker { position: absolute; right: -0.55rem; top: 50%; transform: translateY(-55%); font-size: 1rem; filter: drop-shadow(0 1px 1px rgba(0,0,0,.2)); }
-@media (prefers-reduced-motion: reduce) { .race-fill, .challenge-card { transition: none; } }
+.race-panel { margin-top: 1rem; padding: 0.85rem; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-subtle); }
+.race-heading, .race-lane-label { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.race-heading { font-size: 0.9rem; margin-bottom: 0.7rem; }
+.race-heading span, .race-detail, .race-caption { font-size: 0.72rem; color: var(--app-muted); }
+.race-board { display: grid; gap: 0.8rem; }
+.race-lane { min-width: 0; --lane-color: #6366f1; }
+.race-color-1 { --lane-color: #0891b2; }
+.race-color-2 { --lane-color: #d97706; }
+.race-color-3 { --lane-color: #16a34a; }
+.race-color-4 { --lane-color: #db2777; }
+.race-lane-label { font-size: 0.8rem; }
+.race-lane-label span { overflow-wrap: anywhere; }
+.race-lane-label strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.race-track { position: relative; height: 1.65rem; margin: 0.3rem 0; overflow: hidden; border: 1px solid var(--app-border); border-radius: 6px;
+  background: repeating-linear-gradient(90deg, transparent 0 19%, var(--app-border) 19% 20%), var(--app-surface); }
+.race-fill { height: 100%; background: color-mix(in srgb, var(--lane-color) 30%, transparent); transform-origin: left; animation: race-fill-in 600ms ease-out both; }
+.race-marker { position: absolute; left: clamp(0px, calc(var(--position) - 1.6rem), calc(100% - 1.6rem)); top: 50%; transform: translateY(-55%); font-size: 1.1rem; line-height: 1; }
+.race-finish { position: absolute; right: 0; top: 0; bottom: 0; width: 5px; background: repeating-conic-gradient(#64748b 0 25%, transparent 0 50%) 0 0 / 6px 6px; }
+.race-caption { margin: 0.7rem 0 0; }
+.race-podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); gap: 0.4rem; margin-bottom: 1rem; }
+.podium-place { display: flex; flex-direction: column; align-items: center; text-align: center; overflow-wrap: anywhere; padding: 0.6rem 0.3rem; border: 1px solid var(--app-border); border-radius: 8px; background: var(--app-surface); font-size: 0.8rem; }
+.podium-place span { font-size: 1.4rem; }
+.podium-place small { color: var(--app-muted); }
+@keyframes race-fill-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .race-fill { animation: none; } .challenge-card { transition: none; } }
 
 /* token field: hidden like a password, but not a password field, so password managers don't autofill it */
 .masked { -webkit-text-security: disc; text-security: disc; }
