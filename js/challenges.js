@@ -10,6 +10,29 @@ const when = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium'
 const within = (c) => Date.now() >= new Date(c.starts_at).getTime() && Date.now() <= new Date(c.ends_at).getTime();
 const notEnded = (c) => Date.now() <= new Date(c.ends_at).getTime();
 
+async function loadLobbyMembers() {
+  const teamIds = state.memberships.filter((m) => m.member_role === 'captain' && m.membership_status === 'accepted').map((m) => m.team_id);
+  if (!teamIds.length) { state.lobbyMembers = []; return; }
+  const { data, error } = await supabase.from('challenge_team_members')
+    .select('team_id,user_id,member_role,membership_status').in('team_id', teamIds);
+  state.lobbyMembers = error ? [] : data || [];
+  state.lobbyError = error?.message || '';
+}
+
+function renderLobby(challenge, membership) {
+  if (!membership || membership.membership_status !== 'accepted' || challenge.format === 'solo') return '';
+  const captain = membership.member_role === 'captain';
+  const members = captain ? (state.lobbyMembers || []).filter((m) => m.team_id === membership.team_id)
+    : [{ user_id: state.session?.user.id, member_role: 'member', membership_status: 'accepted' }];
+  const accepted = members.filter((m) => m.membership_status === 'accepted').length;
+  const names = new Map(state.directory.map((p) => [p.user_id, p.display_name]));
+  const rows = members.map((m) => `<li><span>${esc(m.user_id === state.session?.user.id ? 'You' : names.get(m.user_id) || 'Contributor')}${m.member_role === 'captain' ? ' · Captain' : ''}</span><span class="badge text-bg-${m.membership_status === 'accepted' ? 'success' : 'secondary'}">${esc(m.membership_status)}</span></li>`).join('');
+  return `<div class="team-lobby"><strong>Team lobby</strong>
+    ${captain && !state.lobbyError ? `<div class="small text-body-secondary">${accepted}/${challenge.max_team_size} accepted · ${accepted >= challenge.min_team_size ? 'Minimum team size reached' : `Needs ${challenge.min_team_size - accepted} more`}</div>` : ''}
+    ${captain && state.lobbyError ? '<div class="small text-body-secondary">Could not load the roster. Refresh to try again.</div>' : ''}
+    <ul>${rows}</ul></div>`;
+}
+
 function updateFormatFields() {
   const squad = byId('challengeFormat').value === 'squad';
   byId('squadMinWrap').classList.toggle('d-none', !squad);
@@ -24,6 +47,8 @@ async function loadAccount(session) {
   state.session = session;
   state.profile = null;
   state.memberships = [];
+  state.lobbyMembers = [];
+  state.lobbyError = '';
   state.teams = [];
   state.directory = [];
   state.ownedChallengeIds = new Set();
@@ -70,6 +95,7 @@ async function loadAccount(session) {
     state.directory = (directory || []).filter((p) => p.user_id !== session.user.id);
   }
   state.ownedChallengeIds = new Set(ownedIds || []);
+  await loadLobbyMembers();
   const totalXp = Math.max(0, (xpRows || []).reduce((sum, row) => sum + row.xp_delta, 0));
   byId('xpSummary').classList.remove('d-none');
   const earnedBadges = (badges || []).map((row) => row.badge_catalog).filter(Boolean);
@@ -195,7 +221,7 @@ function renderChallengeCards() {
       <div class="small text-body-secondary mt-1"><i class="bi bi-people me-1"></i>${teams.length} team${teams.length === 1 ? '' : 's'} · ${esc(c.origin === 'platform' ? 'RKC challenge' : 'Community challenge')}</div>
       <div class="small mt-1"><i class="bi bi-check2-circle me-1"></i>${esc(ruleCopy)}${c.is_automated ? ' · verified automatically' : ''}</div>
       ${rewards}
-      ${action}${rows}
+      ${renderLobby(c, current)}${action}${rows}
     </div></article></div>`;
   };
   const sections = Object.entries(groups).filter(([, items]) => items.length).map(([key, items]) => {
@@ -257,6 +283,12 @@ async function loadInvitations() {
 }
 
 async function refresh() {
+  if (state.profile?.approval_status === 'approved') {
+    const { data, error } = await supabase.from('challenge_team_members')
+      .select('id,challenge_id,team_id,member_role,membership_status')
+      .eq('user_id', state.session.user.id).in('membership_status', ['invited', 'accepted']);
+    if (!error) { state.memberships = data || []; await loadLobbyMembers(); }
+  }
   const hasChallenges = await loadChallengeRows();
   await loadInvitations();
   if (hasChallenges) renderChallengeCards();
