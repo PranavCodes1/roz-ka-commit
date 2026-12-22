@@ -65,7 +65,15 @@
     <section>
       <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="section-title mb-0">Challenges</h2><span class="section-meta">Public listings · standings refresh automatically</span></div>
       <p class="small text-body-secondary">Daily and weekly RKC challenges appear automatically. Approved contributors can also publish their own challenge, choose its duration and select a rule the app can verify from GitHub activity. Difficulty sets fixed rewards: Easy 100/50/25, Medium 200/100/50, Hard 300/150/75 for 1st/2nd/3rd. Placement rewards add to linked members’ main RKC points; activity points and streaks remain based on coding activity.</p>
-      <div id="challengeList" class="row g-3"><div class="col-12"><div class="state-box"><span class="spinner-border spinner-border-sm me-2"></span>Loading challenges…</div></div></div>
+      <div class="challenge-filters mb-3" role="group" aria-label="Filter challenges">
+        <button class="btn btn-sm btn-outline-secondary active" data-filter="all" aria-pressed="true">All</button>
+        <button class="btn btn-sm btn-outline-secondary" data-filter="daily" aria-pressed="false">Daily</button>
+        <button class="btn btn-sm btn-outline-secondary" data-filter="weekly" aria-pressed="false">Weekly</button>
+        <button class="btn btn-sm btn-outline-secondary" data-filter="community" aria-pressed="false">Community</button>
+        <button class="btn btn-sm btn-outline-secondary" data-filter="platform" aria-pressed="false">Other RKC events</button>
+        <button class="btn btn-sm btn-outline-secondary" data-filter="completed" aria-pressed="false">Completed</button>
+      </div>
+      <div id="challengeList"><div class="state-box"><span class="spinner-border spinner-border-sm me-2"></span>Loading challenges…</div></div>
     </section>
   </main>
 

@@ -2,7 +2,7 @@
 import { supabase, configError } from './db.js';
 import { $, esc, emptyHtml, errorHtml, loadingHtml } from './ui.js';
 
-const state = { session: null, profile: null, challenges: [], memberships: [], teams: [], results: [], directory: [], ownedChallengeIds: new Set() };
+const state = { session: null, profile: null, challenges: [], memberships: [], teams: [], results: [], directory: [], ownedChallengeIds: new Set(), filter: 'all' };
 const byId = (id) => document.getElementById(id);
 const message = (id, kind, text) => { byId(id).innerHTML = `<div class="alert alert-${kind} py-2 small mb-0" role="status">${esc(text)}</div>`; };
 const pageMessage = (kind, text) => { byId('pageAlert').innerHTML = `<div class="alert alert-${kind} mb-0" role="status">${esc(text)}</div>`; };
@@ -146,7 +146,16 @@ function renderRace(challenge, teamById) {
 function renderChallengeCards() {
   const teamById = new Map(state.teams.map((t) => [t.id, t]));
   const membershipByChallenge = new Map(state.memberships.map((m) => [m.challenge_id, m]));
-  byId('challengeList').innerHTML = state.challenges.map((c) => {
+  const category = (c) => c.origin === 'user' ? 'community'
+    : /^Daily Commit Dash · /.test(c.title) ? 'daily'
+      : /^Weekly 5-Day Streak Sprint · /.test(c.title) ? 'weekly' : 'platform';
+  const labels = { daily: 'Daily challenges', weekly: 'Weekly challenges', community: 'Community challenges', platform: 'Other RKC events', completed: 'Completed challenges' };
+  const groups = { daily: [], weekly: [], community: [], platform: [], completed: [] };
+  for (const c of state.challenges) {
+    const key = c.status === 'completed' ? 'completed' : category(c);
+    if (state.filter === 'all' || state.filter === key) groups[key].push(c);
+  }
+  const card = (c) => {
     const current = membershipByChallenge.get(c.id);
     const teams = state.teams.filter((t) => t.challenge_id === c.id);
     const rows = renderRace(c, teamById);
@@ -182,14 +191,48 @@ function renderChallengeCards() {
         : `${c.target_active_days} active days per accepted member`;
     return `<div class="col-lg-6"><article class="card h-100 challenge-card"><div class="card-body">
       <div class="d-flex justify-content-between align-items-start gap-2"><div><div class="d-flex gap-2 align-items-center mb-2"><span class="badge text-bg-${statusClass}">${esc(c.status)}</span><span class="badge text-bg-light border">${esc(format)}</span></div><h3 class="h5 fw-semibold">${esc(c.title)}</h3></div><span class="challenge-flag" aria-hidden="true">🏁</span></div>
-      <p class="text-body-secondary">${esc(c.description)}</p><div class="small text-body-secondary"><i class="bi bi-calendar-event me-1"></i>${esc(when(c.starts_at))} – ${esc(when(c.ends_at))}</div>
+      <p class="text-body-secondary">${esc(c.description)}</p><div class="challenge-countdown" data-start="${esc(c.starts_at)}" data-end="${esc(c.ends_at)}" data-status="${esc(c.status)}"></div><div class="small text-body-secondary"><i class="bi bi-calendar-event me-1"></i>${esc(when(c.starts_at))} – ${esc(when(c.ends_at))}</div>
       <div class="small text-body-secondary mt-1"><i class="bi bi-people me-1"></i>${teams.length} team${teams.length === 1 ? '' : 's'} · ${esc(c.origin === 'platform' ? 'RKC challenge' : 'Community challenge')}</div>
       <div class="small mt-1"><i class="bi bi-check2-circle me-1"></i>${esc(ruleCopy)}${c.is_automated ? ' · verified automatically' : ''}</div>
       ${rewards}
       ${action}${rows}
     </div></article></div>`;
-  }).join('');
+  };
+  const sections = Object.entries(groups).filter(([, items]) => items.length).map(([key, items]) => {
+    items.sort((a, b) => key === 'completed' ? b.ends_at.localeCompare(a.ends_at)
+      : ['active', 'open'].indexOf(a.status) - ['active', 'open'].indexOf(b.status) || a.starts_at.localeCompare(b.starts_at));
+    return `<section class="challenge-group"><h3 class="h5 fw-semibold">${labels[key]} <span class="badge text-bg-light border">${items.length}</span></h3><div class="row g-3">${items.map(card).join('')}</div></section>`;
+  });
+  byId('challengeList').innerHTML = sections.join('') || '<div class="state-box">No challenges in this category yet.</div>';
+  updateCountdowns();
 }
+
+function updateCountdowns() {
+  const now = Date.now();
+  document.querySelectorAll('.challenge-countdown').forEach((el) => {
+    if (el.dataset.status === 'completed') { el.textContent = '🏁 Completed'; return; }
+    const start = new Date(el.dataset.start).getTime();
+    const end = new Date(el.dataset.end).getTime();
+    const remaining = (now < start ? start : end) - now;
+    if (remaining <= 0) { el.textContent = 'Awaiting final results'; return; }
+    const minutes = Math.ceil(remaining / 60000);
+    const duration = [minutes >= 1440 ? `${Math.floor(minutes / 1440)}d` : '',
+      minutes >= 60 ? `${Math.floor(minutes % 1440 / 60)}h` : '', `${minutes % 60}m`].filter(Boolean).join(' ');
+    el.textContent = `${now < start ? 'Starts in' : 'Ends in'} ${duration}`;
+  });
+}
+
+document.querySelector('.challenge-filters').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-filter]');
+  if (!button) return;
+  state.filter = button.dataset.filter;
+  document.querySelectorAll('.challenge-filters button').forEach((item) => {
+    item.classList.toggle('active', item === button);
+    item.setAttribute('aria-pressed', String(item === button));
+  });
+  renderChallengeCards();
+});
+window.setInterval(updateCountdowns, 30_000);
 
 async function loadInvitations() {
   if (!state.session || state.profile?.approval_status !== 'approved') return;
