@@ -41,6 +41,18 @@ function updateFormatFields() {
   streakOption.disabled = squad || byId('challengeFormat').value === 'duo';
   if (streakOption.disabled && byId('challengeRule').value === 'streak_days') byId('challengeRule').value = 'active_days';
   byId('challengeTargetWrap').classList.toggle('d-none', byId('challengeRule').value === 'deadline_commit');
+  updatePreview();
+}
+
+function updatePreview() {
+  const title = byId('challengeTitle').value.trim() || 'Untitled challenge';
+  const format = byId('challengeFormat').value;
+  const rule = byId('challengeRule').value;
+  const days = Number(byId('challengeTargetDays').value);
+  const rewards = { easy: '100 / 50 / 25', medium: '200 / 100 / 50', hard: '300 / 150 / 75' };
+  const ruleText = rule === 'deadline_commit' ? 'One qualifying commit before the deadline'
+    : rule === 'streak_days' ? `${days} consecutive active days` : `${days} active days per member`;
+  byId('challengePreview').textContent = `${title} · ${format.toUpperCase()} · ${ruleText} · ${rewards[byId('challengeDifficulty').value]} RKC points for places 1–3 · ${byId('challengeVisibility').value === 'public' ? 'Public' : 'Invite only'}`;
 }
 
 async function loadAccount(session) {
@@ -151,6 +163,14 @@ function renderRace(challenge, teamById) {
   if (!standings.length) return '<p class="small text-body-secondary mt-3 mb-0">Race positions appear when participants record activity.</p>';
   const leadingScore = Math.max(1, ...standings.map((r) => r.score));
   const finished = challenge.status === 'completed';
+  const membership = state.memberships.find((m) => m.challenge_id === challenge.id && m.membership_status === 'accepted');
+  const personal = membership && standings.find((r) => r.team_id === membership.team_id);
+  const summary = finished ? `<div class="results-summary">
+    <strong>Results summary</strong>
+    <div>${standings.length} entries · ${standings.filter((r) => r.final_rank != null).length} ranked</div>
+    ${personal ? `<div>Your team · ${personal.final_rank ? `Place #${personal.final_rank}` : 'Unranked'} · ${personal.score} points</div>` : ''}
+    <div>Placement rewards appear in your account dashboard after awards are recorded.</div>
+  </div>` : '';
   const medals = ['🥇', '🥈', '🥉'];
   const podium = finished ? standings.filter((r) => r.final_rank >= 1 && r.final_rank <= 3) : [];
   const results = podium.length ? `<div class="race-podium" aria-label="Final podium">${podium.map((r) => `<div class="podium-place"><span aria-hidden="true">${medals[r.final_rank - 1]}</span><strong>#${r.final_rank} ${esc(teamById.get(r.team_id)?.name || 'Team')}</strong><small>+${[challenge.first_place_points, challenge.second_place_points, challenge.third_place_points][r.final_rank - 1] || 0} RKC points per member</small></div>`).join('')}</div>` : '';
@@ -166,7 +186,7 @@ function renderRace(challenge, teamById) {
       <div class="race-detail">${esc(detail)}${r.completion_time ? ` · ${esc(when(r.completion_time))}` : ''}</div>
     </div>`;
   }).join('');
-  return `<div class="race-panel"><div class="race-heading"><strong>🏁 ${finished ? 'Final standings' : 'Race standings'}</strong><span>${standings.length} entries</span></div>${results}<div class="race-board">${lanes}</div><p class="race-caption">Track length shows score relative to the leader.</p></div>`;
+  return `<div class="race-panel"><div class="race-heading"><strong>🏁 ${finished ? 'Final standings' : 'Race standings'}</strong><span>${standings.length} entries</span></div>${summary}${results}<div class="race-board">${lanes}</div><p class="race-caption">Track length shows score relative to the leader.</p></div>`;
 }
 
 function renderChallengeCards() {
@@ -298,11 +318,26 @@ function showActionError(error) { pageMessage('danger', error?.message || 'The a
 
 byId('challengeFormat').addEventListener('change', updateFormatFields);
 byId('challengeRule').addEventListener('change', updateFormatFields);
+byId('createChallengeForm').addEventListener('input', updatePreview);
 updateFormatFields();
 
 byId('createChallengeForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const format = byId('challengeFormat').value;
+  const form = event.currentTarget;
+  if (!form.reportValidity()) return;
+  const start = new Date(byId('challengeStarts').value).getTime();
+  const end = new Date(byId('challengeEnds').value).getTime();
+  const rule = byId('challengeRule').value;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < Date.now() || end <= start || end - start > 90 * 86400000) {
+    message('createChallengeMessage', 'danger', 'Choose a future start and an end after it, within 90 days.');
+    return;
+  }
+  const calendarDays = Math.round((Date.parse(byId('challengeEnds').value.slice(0, 10)) - Date.parse(byId('challengeStarts').value.slice(0, 10))) / 86400000) + 1;
+  if (rule !== 'deadline_commit' && (!Number.isInteger(Number(byId('challengeTargetDays').value)) || Number(byId('challengeTargetDays').value) > calendarDays)) {
+    message('createChallengeMessage', 'danger', 'Required days must fit within the challenge dates.');
+    return;
+  }
   const min = format === 'squad' ? Number(byId('squadMin').value) : null;
   const max = format === 'squad' ? Number(byId('squadMax').value) : null;
   if (format === 'squad' && min > max) { message('createChallengeMessage', 'danger', 'Squad minimum cannot exceed its maximum.'); return; }
@@ -325,7 +360,7 @@ byId('createChallengeForm').addEventListener('submit', async (event) => {
   button.disabled = false;
   if (error) { message('createChallengeMessage', 'danger', error.message); return; }
   message('createChallengeMessage', 'success', `Challenge published. Scoring and final rewards will run automatically (${String(data).slice(0, 8)}…).`);
-  event.currentTarget.reset();
+  form.reset();
   updateFormatFields();
 });
 
