@@ -194,7 +194,7 @@ function renderChallengeCards() {
   const membershipByChallenge = new Map(state.memberships.map((m) => [m.challenge_id, m]));
   const category = (c) => c.origin === 'user' ? 'community'
     : /^Daily Commit Dash · /.test(c.title) ? 'daily'
-      : /^Weekly 5-Day Streak Sprint · /.test(c.title) ? 'weekly' : 'platform';
+      : /^Weekly (5|7)-Day Streak Sprint · /.test(c.title) ? 'weekly' : 'platform';
   const labels = { daily: 'Daily challenges', weekly: 'Weekly challenges', community: 'Community challenges', platform: 'Other RKC events', completed: 'Completed challenges' };
   const groups = { daily: [], weekly: [], community: [], platform: [], completed: [] };
   const search = byId('challengeSearch').value.trim().toLowerCase();
@@ -236,7 +236,8 @@ function renderChallengeCards() {
     const statusClass = c.status === 'active' ? 'success' : c.status === 'completed' ? 'secondary' : 'primary';
     const difficulty = c.difficulty || 'easy';
     const rewards = `<div class="small text-body-secondary mt-1">${esc(difficulty[0].toUpperCase() + difficulty.slice(1))} · RKC placement rewards: 1st +${c.first_place_points || 0} · 2nd +${c.second_place_points || 0} · 3rd +${c.third_place_points || 0} points per linked member</div>`;
-    const ruleCopy = c.rule_type === 'deadline_commit' ? 'Make at least one qualifying commit before the deadline'
+    const ruleCopy = c.rule_type === 'hourly_commit' ? 'Make qualifying public commits in three distinct IST clock hours'
+      : c.rule_type === 'deadline_commit' ? 'Make at least one qualifying commit before the deadline'
       : c.rule_type === 'streak_days' ? `${c.target_active_days} consecutive active days`
         : `${c.target_active_days} active days per accepted member`;
     return `<div class="col-lg-6"><article class="card h-100 challenge-card"><div class="card-body">

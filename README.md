@@ -231,8 +231,10 @@ removes its competition data and rewards; deleted recurring daily/weekly challen
   difficulty, and one structured rule: at least one qualifying commit before a deadline, a target number of active days,
   or (Solo only) consecutive active days. Rules are checked against linked RKC activity, not a free-form code-quality
   review. Every accepted member must qualify for the team's result.
-- Daily RKC challenges ask for one qualifying commit that day. Weekly RKC challenges ask for activity on five separate
-  days that week. Both are Solo, use fixed difficulty rewards and are generated automatically.
+- Apply [20261223_challenge_difficulty.sql](supabase/migrations/20261223_challenge_difficulty.sql) after the challenge
+  migrations to strengthen future automated challenges. Daily challenges require qualifying public commits in three
+  distinct IST clock hours. Weekly challenges require activity on all seven consecutive dates, Monday through Sunday
+  IST. Both are Solo and retain their fixed rewards. Existing active and completed challenges keep their rules.
 - Solo entries have one player, Duo entries have two, and Squad entries use configured minimum/maximum sizes (2–10).
   Captains invite approved accounts. The challenge starts on schedule; invited members must accept to count toward a
   team, and every accepted member must meet the selected activity rule for an automated team result to qualify.
