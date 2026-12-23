@@ -36,6 +36,7 @@ async function loadDashboard(userId) {
   byId('dashboardLevel').innerHTML = '';
   byId('dashboardBadges').innerHTML = '';
   byId('dashboardHistory').innerHTML = 'Loading challenge history…';
+  byId('dashboardRewards').textContent = 'Loading rewards…';
   const [link, xp, badges, memberships] = await Promise.all([
     supabase.from('student_accounts').select('student_id').eq('user_id', userId).maybeSingle(),
     supabase.from('xp_events').select('xp_delta').eq('user_id', userId),
@@ -58,20 +59,27 @@ async function loadDashboard(userId) {
     const studentId = link.data.student_id;
     const [activity, awards] = await Promise.all([
       supabase.from('daily_activity').select('activity_date,commit_count,points').eq('student_id', studentId).order('activity_date'),
-      supabase.from('challenge_point_awards').select('points').eq('student_id', studentId),
+      supabase.from('challenge_point_awards').select('points,awarded_on').eq('student_id', studentId).order('awarded_on', { ascending: false }),
     ]);
     if (activity.error || awards.error) {
       byId('dashboardStats').innerHTML = errorHtml('Could not load points: ' + (activity.error || awards.error).message);
+      byId('dashboardRewards').innerHTML = errorHtml('Could not load rewards: ' + (awards.error || activity.error).message);
     } else {
       const rows = activity.data || [];
       const active = rows.filter((row) => row.commit_count > 0);
       const streak = computeStreaks(active.map((row) => row.activity_date), todayIn(CONFIG.TIMEZONE));
       const activityPoints = rows.reduce((sum, row) => sum + row.points, 0);
       const challengePoints = (awards.data || []).reduce((sum, row) => sum + row.points, 0);
+      const rewardDays = new Map();
+      for (const award of awards.data || []) rewardDays.set(award.awarded_on, (rewardDays.get(award.awarded_on) || 0) + award.points);
+      byId('dashboardRewards').innerHTML = rewardDays.size
+        ? `<div class="list-group">${[...rewardDays].map(([day, points]) => `<div class="list-group-item d-flex justify-content-between"><span>${esc(day)}</span><strong>+${points} RKC points</strong></div>`).join('')}</div>`
+        : '<p class="small text-body-secondary">No placement rewards recorded yet.</p>';
       const stats = [['Total RKC points', activityPoints + challengePoints], ['Activity points', activityPoints], ['Challenge points', challengePoints], ['Active days', active.length], ['Current streak', streak.current], ['Commits', rows.reduce((sum, row) => sum + row.commit_count, 0)]];
       byId('dashboardStats').innerHTML = stats.map(([label, value]) => `<div class="col-6 col-md-4"><div class="dashboard-stat"><div class="small text-body-secondary">${esc(label)}</div><strong>${value}</strong></div></div>`).join('');
     }
   }
+  if (!link.data) byId('dashboardRewards').textContent = link.error ? 'Rewards could not be loaded.' : 'Link your public RKC profile to see placement rewards.';
   if (memberships.error) {
     byId('dashboardHistory').innerHTML = errorHtml('Could not load challenge history: ' + memberships.error.message);
     return;
