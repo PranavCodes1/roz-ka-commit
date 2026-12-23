@@ -197,7 +197,11 @@ function renderChallengeCards() {
       : /^Weekly 5-Day Streak Sprint · /.test(c.title) ? 'weekly' : 'platform';
   const labels = { daily: 'Daily challenges', weekly: 'Weekly challenges', community: 'Community challenges', platform: 'Other RKC events', completed: 'Completed challenges' };
   const groups = { daily: [], weekly: [], community: [], platform: [], completed: [] };
+  const search = byId('challengeSearch').value.trim().toLowerCase();
+  const status = byId('challengeStatus').value;
   for (const c of state.challenges) {
+    if (status !== 'all' && c.status !== status) continue;
+    if (search && ![c.title, c.description, c.format].some((value) => (value || '').toLowerCase().includes(search))) continue;
     const key = c.status === 'completed' ? 'completed' : category(c);
     if (state.filter === 'all' || state.filter === key) groups[key].push(c);
   }
@@ -278,6 +282,8 @@ document.querySelector('.challenge-filters').addEventListener('click', (event) =
   });
   renderChallengeCards();
 });
+byId('challengeSearch').addEventListener('input', renderChallengeCards);
+byId('challengeStatus').addEventListener('change', renderChallengeCards);
 window.setInterval(updateCountdowns, 30_000);
 
 async function loadInvitations() {
@@ -362,6 +368,7 @@ byId('createChallengeForm').addEventListener('submit', async (event) => {
   message('createChallengeMessage', 'success', `Challenge published. Scoring and final rewards will run automatically (${String(data).slice(0, 8)}…).`);
   form.reset();
   updateFormatFields();
+  await refresh();
 });
 
 document.addEventListener('click', async (event) => {
