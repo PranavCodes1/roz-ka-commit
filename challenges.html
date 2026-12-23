@@ -74,6 +74,10 @@
         <button class="btn btn-sm btn-outline-secondary" data-filter="platform" aria-pressed="false">Other RKC events</button>
         <button class="btn btn-sm btn-outline-secondary" data-filter="completed" aria-pressed="false">Completed</button>
       </div>
+      <div class="row g-2 mb-4">
+        <div class="col-sm-8"><label class="form-label" for="challengeSearch">Search challenges</label><input class="form-control" id="challengeSearch" type="search" placeholder="Search title or description"></div>
+        <div class="col-sm-4"><label class="form-label" for="challengeStatus">Status</label><select class="form-select" id="challengeStatus"><option value="all">All statuses</option><option value="active">Active</option><option value="open">Upcoming</option><option value="completed">Completed</option></select></div>
+      </div>
       <div id="challengeList"><div class="state-box"><span class="spinner-border spinner-border-sm me-2"></span>Loading challenges…</div></div>
     </section>
   </main>
