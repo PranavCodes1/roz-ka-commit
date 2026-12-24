@@ -235,6 +235,10 @@ removes its competition data and rewards; deleted recurring daily/weekly challen
   migrations to strengthen future automated challenges. Daily challenges require qualifying public commits in three
   distinct IST clock hours. Weekly challenges require activity on all seven consecutive dates, Monday through Sunday
   IST. Both are Solo and retain their fixed rewards. Existing active and completed challenges keep their rules.
+- Apply [20261224_team_streak_challenges.sql](supabase/migrations/20261224_team_streak_challenges.sql) next to enable
+  streak challenges for Duo and Squad. Each accepted member must complete their own consecutive streak within the
+  challenge window. Only completed member streaks contribute to the team score. A team qualifies when every accepted
+  member finishes, and the earliest team completion wins. Challenges still close at their scheduled deadline.
 - Solo entries have one player, Duo entries have two, and Squad entries use configured minimum/maximum sizes (2–10).
   Captains invite approved accounts. The challenge starts on schedule; invited members must accept to count toward a
   team, and every accepted member must meet the selected activity rule for an automated team result to qualify.
