@@ -26,11 +26,15 @@
 
   <main class="container py-5" style="max-width: 960px">
     <header class="page-header mb-4">
-      <div><h1 class="page-title">Contributor account</h1><p class="page-sub mb-0">Join the challenge community while the public leaderboard stays open to everyone.</p></div>
+      <div><h1 class="page-title">Contributor account</h1><p class="page-sub mb-0">Track your progress, join coding challenges and earn RKC rewards.</p></div>
     </header>
     <div id="pageAlert" class="mb-3" aria-live="polite"></div>
 
-    <section id="authView" class="card">
+    <section id="authView" class="card account-entry">
+      <div class="account-intro">
+        <span class="account-intro-icon" aria-hidden="true"><i class="bi bi-flag-fill"></i></span>
+        <div><h2 class="h5 fw-semibold mb-1">Welcome to Roz Ka Commit</h2><p class="small mb-0">Your coding journey starts here. Browse the public leaderboard anytime.</p></div>
+      </div>
       <div class="card-header section-head">
         <div class="btn-group btn-group-sm segmented" role="tablist" aria-label="Account action">
           <button class="btn active" id="loginTab" type="button" role="tab" aria-selected="true">Login</button>
@@ -48,13 +52,15 @@
 
         <form id="registerForm" class="account-form d-none" novalidate>
           <h2 class="h5 fw-semibold mb-1">Create contributor account</h2>
-          <p class="small text-body-secondary mb-3">New accounts are reviewed by an RKC administrator before they can join challenges.</p>
+          <p class="small text-body-secondary mb-3">Enter your details to request access. An administrator reviews your request before you can join challenges.</p>
           <div class="mb-3"><label class="form-label" for="registerName">Display name</label><input class="form-control" id="registerName" maxlength="100" autocomplete="name" required></div>
-          <div class="mb-3"><label class="form-label" for="registerGithub">GitHub username</label><div class="input-group"><span class="input-group-text">@</span><input class="form-control font-monospace" id="registerGithub" maxlength="39" autocapitalize="off" spellcheck="false" autocomplete="off" required></div><div class="form-text">This is a profile detail for review. It does not change or claim an existing public leaderboard record.</div></div>
+          <div class="mb-3"><label class="form-label" for="registerGithub">GitHub username</label><div class="input-group"><span class="input-group-text">@</span><input class="form-control font-monospace" id="registerGithub" maxlength="39" autocapitalize="off" spellcheck="false" autocomplete="off" aria-describedby="githubHelp" required></div><div class="form-text" id="githubHelp">Enter the username shown on your GitHub profile. An admin can link it to your RKC leaderboard profile after review.</div></div>
           <div class="mb-3"><label class="form-label" for="registerEmail">Email</label><input class="form-control" id="registerEmail" type="email" autocomplete="email" required></div>
           <div class="mb-3"><label class="form-label" for="registerPassword">Password</label><input class="form-control" id="registerPassword" type="password" autocomplete="new-password" minlength="8" required><div class="form-text">Use at least 8 characters.</div></div>
+          <div class="mb-3"><label class="form-label" for="registerConfirmPassword">Confirm password</label><input class="form-control" id="registerConfirmPassword" type="password" autocomplete="new-password" required></div>
           <div id="registerMessage" class="mb-3"></div>
           <button class="btn btn-primary" type="submit" id="registerButton">Request account</button>
+          <div class="small text-body-secondary mt-3">Already have an account? <button class="btn btn-sm btn-link p-0 align-baseline" id="backToLogin" type="button">Go to login</button></div>
         </form>
       </div>
     </section>
@@ -62,14 +68,22 @@
     <section id="accountView" class="card d-none">
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
-          <div><h2 class="h5 fw-semibold mb-1" id="accountHeading">Your account</h2><p class="text-body-secondary mb-0" id="accountEmail"></p></div>
+          <div class="d-flex align-items-center gap-3"><div id="profilePhoto"></div><div><h2 class="h5 fw-semibold mb-1" id="accountHeading">Your account</h2><p class="text-body-secondary mb-0" id="accountEmail"></p></div></div>
           <button class="btn btn-sm btn-outline-secondary" id="signOutButton"><i class="bi bi-box-arrow-right me-1"></i>Sign out</button>
         </div>
+        <p id="welcomeSubtitle" class="text-body-secondary small mt-2 mb-0">Your contributor account and progress in one place.</p>
         <hr>
         <div id="accountStatus"></div>
         <section id="personalDashboard" class="d-none mt-4" aria-label="Personal dashboard">
           <h3 class="h5 fw-semibold">Your dashboard</h3>
           <div id="dashboardStats" class="row g-2 mb-4"></div>
+          <h4 class="h6 fw-semibold">Commit activity</h4>
+          <div id="profileGraph" class="mb-4"></div>
+          <h4 class="h6 fw-semibold">Milestones</h4>
+          <div id="profileMilestones" class="mb-4"></div>
+          <h4 class="h6 fw-semibold">Commit history</h4>
+          <div id="profileCommits" class="mb-4"></div>
+          <button id="moreCommits" class="btn btn-sm btn-outline-secondary mb-4 d-none" type="button">Load older commits</button>
           <h4 class="h6 fw-semibold">Level and badges</h4>
           <div id="dashboardLevel" class="mb-3"></div>
           <div id="dashboardBadges" class="d-flex flex-wrap gap-2 mb-4"></div>
@@ -84,6 +98,7 @@
   </main>
 
   <footer class="container pb-4 site-foot"><div>Roz Ka Commit · Public leaderboard remains available without an account.</div></footer>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js" defer></script>
   <script type="module" src="js/account.js"></script>
 </body>
 </html>

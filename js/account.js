@@ -1,15 +1,65 @@
 // Optional contributor sign-in and registration. The public dashboard remains anonymous.
 import { supabase, configError } from './db.js';
-import { $, esc, errorHtml } from './ui.js';
+import { $, esc, errorHtml, avatar } from './ui.js';
 import { CONFIG } from './config.js';
-import { computeStreaks } from './stats.js';
-import { todayIn } from './dates.js';
+import { computeStreaks, MILESTONES, periodSeries } from './stats.js';
+import { todayIn, addDays } from './dates.js';
 
 const byId = (id) => document.getElementById(id);
 const setMessage = (id, kind, text) => {
   byId(id).innerHTML = `<div class="alert alert-${kind} py-2 small mb-0" role="status">${esc(text)}</div>`;
 };
 const clearMessage = (id) => { byId(id).innerHTML = ''; };
+let chart = null;
+let commitStudentId = null;
+let commitOffset = 0;
+
+function renderProfileGraph(rows) {
+  const today = todayIn(CONFIG.TIMEZONE);
+  const series = periodSeries(rows, today, 'day', 30);
+  const box = byId('profileGraph');
+  box.innerHTML = '<div class="small text-body-secondary mb-2">Commits in the last 30 days</div><div class="profile-chart"><canvas id="profileChart" role="img" aria-label="Daily commit counts for the last 30 days"></canvas></div>';
+  if (chart) { chart.destroy(); chart = null; }
+  if (window.Chart) {
+    chart = new window.Chart(byId('profileChart'), {
+      type: 'bar',
+      data: { labels: series.map((d) => d.label), datasets: [{ label: 'Commits', data: series.map((d) => d.commits), backgroundColor: '#16a34a', borderRadius: 3 }] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
+    });
+  } else {
+    box.innerHTML = `<div class="small text-body-secondary">Daily commits · last 30 days</div><div class="profile-calendar">${series.map((d) => `<span title="${esc(d.start)}: ${d.commits} commits" style="opacity:${d.commits ? 1 : 0.2}"></span>`).join('')}</div>`;
+  }
+  const activeDays = rows.filter((r) => r.commit_count > 0).map((r) => r.activity_date).sort();
+  const attained = MILESTONES.filter((m) => activeDays.length >= m.days);
+  const next = MILESTONES.find((m) => m.days > activeDays.length);
+  byId('profileMilestones').innerHTML = `<div class="d-flex flex-wrap gap-2">${attained.map((m) => `<span class="badge text-bg-light border" title="${esc(activeDays[m.days - 1])}">${esc(m.emoji)} ${esc(m.name)} · ${m.days} days</span>`).join('') || '<span class="small text-body-secondary">No milestones earned yet.</span>'}</div>${next ? `<div class="small text-body-secondary mt-2">Next: ${esc(next.name)} · ${next.days - activeDays.length} active days to go</div>` : ''}`;
+}
+
+async function loadCommits(reset = false) {
+  if (!commitStudentId) return;
+  const studentId = commitStudentId;
+  if (reset) { commitOffset = 0; byId('profileCommits').innerHTML = ''; }
+  const button = byId('moreCommits');
+  button.disabled = true;
+  const { data, error } = await supabase.from('commits')
+    .select('sha,repo_full_name,message,html_url,committed_at')
+    .eq('student_id', studentId).order('committed_at', { ascending: false }).order('id', { ascending: false })
+    .range(commitOffset, commitOffset + 19);
+  if (studentId !== commitStudentId) return;
+  button.disabled = false;
+  if (error) { byId('profileCommits').insertAdjacentHTML('beforeend', errorHtml(error.message)); button.classList.add('d-none'); return; }
+  const rows = data || [];
+  const list = rows.map((c) => {
+    const url = /^https:\/\/github\.com\//i.test(c.html_url || '') ? c.html_url : null;
+    const title = esc((c.message || c.sha).split('\n')[0]);
+    return `<div class="list-group-item"><strong>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${title}</a>` : title}</strong><div class="small text-body-secondary">${esc(c.repo_full_name)} · ${esc(new Date(c.committed_at).toLocaleString())} · ${esc(c.sha.slice(0, 7))}</div></div>`;
+  }).join('');
+  if (list) byId('profileCommits').insertAdjacentHTML('beforeend', `<div class="list-group mb-2">${list}</div>`);
+  else if (!commitOffset) byId('profileCommits').textContent = 'No public commits recorded yet.';
+  commitOffset += rows.length;
+  button.classList.toggle('d-none', rows.length < 20);
+}
+byId('moreCommits').addEventListener('click', () => loadCommits());
 let activeTab = 'login';
 
 function selectTab(tab) {
@@ -37,6 +87,9 @@ async function loadDashboard(userId) {
   byId('dashboardBadges').innerHTML = '';
   byId('dashboardHistory').innerHTML = 'Loading challenge history…';
   byId('dashboardRewards').textContent = 'Loading rewards…';
+  commitStudentId = null;
+  byId('moreCommits').classList.add('d-none');
+  for (const id of ['profileGraph', 'profileMilestones', 'profileCommits']) byId(id).textContent = 'Loading…';
   const [link, xp, badges, memberships] = await Promise.all([
     supabase.from('student_accounts').select('student_id').eq('user_id', userId).maybeSingle(),
     supabase.from('xp_events').select('xp_delta').eq('user_id', userId),
@@ -55,6 +108,7 @@ async function loadDashboard(userId) {
     byId('dashboardStats').innerHTML = errorHtml('Could not load linked progress: ' + link.error.message);
   } else if (!link.data) {
     byId('dashboardStats').innerHTML = '<div class="small text-body-secondary">An admin needs to link your public RKC profile to show activity and points.</div>';
+    for (const id of ['profileGraph', 'profileMilestones', 'profileCommits']) byId(id).textContent = 'Link your RKC profile to see this information.';
   } else {
     const studentId = link.data.student_id;
     const [activity, awards] = await Promise.all([
@@ -64,10 +118,16 @@ async function loadDashboard(userId) {
     if (activity.error || awards.error) {
       byId('dashboardStats').innerHTML = errorHtml('Could not load points: ' + (activity.error || awards.error).message);
       byId('dashboardRewards').innerHTML = errorHtml('Could not load rewards: ' + (awards.error || activity.error).message);
+      for (const id of ['profileGraph', 'profileMilestones', 'profileCommits']) byId(id).textContent = 'Profile activity could not be loaded.';
     } else {
       const rows = activity.data || [];
       const active = rows.filter((row) => row.commit_count > 0);
       const streak = computeStreaks(active.map((row) => row.activity_date), todayIn(CONFIG.TIMEZONE));
+      renderProfileGraph(rows);
+      const { data: student, error: studentError } = await supabase.from('students').select('name,github_username,avatar_url').eq('id', studentId).maybeSingle();
+      if (!studentError && student) byId('profilePhoto').innerHTML = avatar(student, 72);
+      commitStudentId = studentId;
+      await loadCommits(true);
       const activityPoints = rows.reduce((sum, row) => sum + row.points, 0);
       const challengePoints = (awards.data || []).reduce((sum, row) => sum + row.points, 0);
       const rewardDays = new Map();
@@ -75,7 +135,7 @@ async function loadDashboard(userId) {
       byId('dashboardRewards').innerHTML = rewardDays.size
         ? `<div class="list-group">${[...rewardDays].map(([day, points]) => `<div class="list-group-item d-flex justify-content-between"><span>${esc(day)}</span><strong>+${points} RKC points</strong></div>`).join('')}</div>`
         : '<p class="small text-body-secondary">No placement rewards recorded yet.</p>';
-      const stats = [['Total RKC points', activityPoints + challengePoints], ['Activity points', activityPoints], ['Challenge points', challengePoints], ['Active days', active.length], ['Current streak', streak.current], ['Commits', rows.reduce((sum, row) => sum + row.commit_count, 0)]];
+      const stats = [['Total RKC points', activityPoints + challengePoints], ['Activity points', activityPoints], ['Challenge points', challengePoints], ['Active days', active.length], ['Current streak', streak.current], ['Best streak', streak.best], ['Commits', rows.reduce((sum, row) => sum + row.commit_count, 0)], ['Active days in last 30', active.filter((r) => r.activity_date >= addDays(todayIn(CONFIG.TIMEZONE), -29)).length]];
       byId('dashboardStats').innerHTML = stats.map(([label, value]) => `<div class="col-6 col-md-4"><div class="dashboard-stat"><div class="small text-body-secondary">${esc(label)}</div><strong>${value}</strong></div></div>`).join('');
     }
   }
@@ -114,6 +174,7 @@ async function showAccount(session) {
   byId('accountView').classList.remove('d-none');
   byId('personalDashboard').classList.add('d-none');
   byId('accountEmail').textContent = session.user.email || 'Signed in';
+  byId('profilePhoto').innerHTML = '';
   byId('accountStatus').innerHTML = '<div class="text-body-secondary">Loading account status…</div>';
 
   const { data: profile, error } = await supabase.from('contributor_profiles')
@@ -125,6 +186,10 @@ async function showAccount(session) {
   }
 
   byId('accountHeading').textContent = `Welcome, ${profile.display_name}`;
+  if (profile.github_username) byId('profilePhoto').innerHTML = avatar(profile, 72);
+  byId('welcomeSubtitle').textContent = profile.approval_status === 'approved'
+    ? 'Your dashboard is ready. Explore your progress and join a challenge.'
+    : 'Your account status and next steps are shown below.';
   const state = {
     pending: ['warning', 'Your account is under administrator review. Please try again later after it is approved. You can still browse the public leaderboard while you wait.'],
     approved: ['success', 'Your contributor account is approved. Your public leaderboard data stays available, and you can join challenges.'],
@@ -140,6 +205,7 @@ async function showAccount(session) {
 
 byId('loginTab').addEventListener('click', () => selectTab('login'));
 byId('registerTab').addEventListener('click', () => selectTab('register'));
+byId('backToLogin').addEventListener('click', () => selectTab('login'));
 window.addEventListener('hashchange', () => selectTab(location.hash === '#register' ? 'register' : 'login'));
 selectTab(location.hash === '#register' ? 'register' : 'login');
 
@@ -175,6 +241,12 @@ byId('loginForm').addEventListener('submit', async (event) => {
 byId('registerForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   clearMessage('registerMessage');
+  if (!event.currentTarget.reportValidity()) return;
+  if (byId('registerPassword').value !== byId('registerConfirmPassword').value) {
+    setMessage('registerMessage', 'danger', 'The passwords do not match. Please enter them again.');
+    byId('registerConfirmPassword').focus();
+    return;
+  }
   const displayName = byId('registerName').value.trim();
   const githubUsername = byId('registerGithub').value.trim().replace(/^@/, '');
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(githubUsername)) {
@@ -208,6 +280,7 @@ byId('registerForm').addEventListener('submit', async (event) => {
     return;
   }
   byId('registerPassword').value = '';
+  byId('registerConfirmPassword').value = '';
   if (data.session) {
     await showAccount(data.session);
   } else {
