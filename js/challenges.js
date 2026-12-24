@@ -37,9 +37,6 @@ function updateFormatFields() {
   const squad = byId('challengeFormat').value === 'squad';
   byId('squadMinWrap').classList.toggle('d-none', !squad);
   byId('squadMaxWrap').classList.toggle('d-none', !squad);
-  const streakOption = byId('challengeRule').querySelector('option[value="streak_days"]');
-  streakOption.disabled = squad || byId('challengeFormat').value === 'duo';
-  if (streakOption.disabled && byId('challengeRule').value === 'streak_days') byId('challengeRule').value = 'active_days';
   byId('challengeTargetWrap').classList.toggle('d-none', byId('challengeRule').value === 'deadline_commit');
   updatePreview();
 }
@@ -158,7 +155,8 @@ async function loadChallengeRows() {
 function renderRace(challenge, teamById) {
   const standings = state.results.filter((r) => r.challenge_id === challenge.id)
     .sort((a, b) => (a.final_rank ?? Infinity) - (b.final_rank ?? Infinity)
-      || Number(b.qualified) - Number(a.qualified) || b.score - a.score
+      || Number(b.qualified) - Number(a.qualified)
+      || (challenge.rule_type === 'streak_days' && a.qualified && b.qualified ? 0 : b.score - a.score)
       || (a.completion_time || '9999').localeCompare(b.completion_time || '9999'));
   if (!standings.length) return '<p class="small text-body-secondary mt-3 mb-0">Race positions appear when participants record activity.</p>';
   const leadingScore = Math.max(1, ...standings.map((r) => r.score));
@@ -178,7 +176,7 @@ function renderRace(challenge, teamById) {
     const place = r.final_rank || index + 1;
     const progress = Math.round((r.score / leadingScore) * 100);
     const detail = challenge.is_automated
-      ? (r.qualified ? 'Qualified' : 'In progress')
+      ? (r.qualified ? 'Qualified' : finished ? 'Not qualified' : 'In progress')
       : `Activity ${r.activity_score} · reviewed work ${r.submission_score}`;
     return `<div class="race-lane race-color-${index % 5}">
       <div class="race-lane-label"><span><b>#${place}</b> ${esc(teamById.get(r.team_id)?.name || 'Team')}</span><strong>${r.score} pts</strong></div>
@@ -238,7 +236,7 @@ function renderChallengeCards() {
     const rewards = `<div class="small text-body-secondary mt-1">${esc(difficulty[0].toUpperCase() + difficulty.slice(1))} · RKC placement rewards: 1st +${c.first_place_points || 0} · 2nd +${c.second_place_points || 0} · 3rd +${c.third_place_points || 0} points per linked member</div>`;
     const ruleCopy = c.rule_type === 'hourly_commit' ? 'Make qualifying public commits in three distinct IST clock hours'
       : c.rule_type === 'deadline_commit' ? 'Make at least one qualifying commit before the deadline'
-      : c.rule_type === 'streak_days' ? `${c.target_active_days} consecutive active days`
+      : c.rule_type === 'streak_days' ? `${c.target_active_days} consecutive active days per member · all members must qualify`
         : `${c.target_active_days} active days per accepted member`;
     return `<div class="col-lg-6"><article class="card h-100 challenge-card"><div class="card-body">
       <div class="d-flex justify-content-between align-items-start gap-2"><div><div class="d-flex gap-2 align-items-center mb-2"><span class="badge text-bg-${statusClass}">${esc(c.status)}</span><span class="badge text-bg-light border">${esc(format)}</span></div><h3 class="h5 fw-semibold">${esc(c.title)}</h3></div><span class="challenge-flag" aria-hidden="true">🏁</span></div>

@@ -218,9 +218,6 @@ $('#platformChallengeForm').addEventListener('submit', async (event) => {
 
 function updatePlatformRuleFields() {
   $('#platformTargetWrap').classList.toggle('d-none', $('#platformRule').value === 'deadline_commit');
-  const streakOption = $('#platformRule').querySelector('option[value="streak_days"]');
-  streakOption.disabled = $('#platformFormat').value !== 'solo';
-  if (streakOption.disabled && $('#platformRule').value === 'streak_days') $('#platformRule').value = 'active_days';
 }
 $('#platformRule').addEventListener('change', updatePlatformRuleFields);
 $('#platformFormat').addEventListener('change', updatePlatformRuleFields);
