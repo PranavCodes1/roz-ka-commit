@@ -96,7 +96,7 @@ test('periodRange', () => {
 test('findComeback: a break beyond the 3-day grace period, then committing again', () => {
   const at = (...offsets) => offsets.map((o) => day(o));
   // Four missed dates between active dates reset the previous streak.
-  assert.deepEqual(findComeback(at(-8, -7, -2, -1, 0), T), { streak: 3, gap: 4, since: day(-2), before: day(-7) });
+  assert.equal(findComeback(at(-8, -7, -2, -1, 0), T), null); // Consistent replaces Comeback
   // Three missed dates are within grace and are not a comeback.
   assert.equal(findComeback(at(-6, -2, -1, 0), T), null);
   // A single active day after a 4+ day break is enough for a comeback.
@@ -123,10 +123,10 @@ test('comebackChamps: everyone back after a break, longest comeback first, then 
     ...days(4, [0, -1, -2, -3]), // newcomer: not listed
   ];
   const list = comebackChamps(four, activity, T);
-  assert.deepEqual(list.map((c) => [c.student.id, c.streak, c.gap]), [[2, 7, 5], [1, 5, 5], [3, 4, 5]]);
+  assert.deepEqual(list.map((c) => [c.student.id, c.streak, c.gap]), []);
   // a longer break ranks higher when the comeback streak is equal
   const two = comebackChamps(four, [...days(1, [-7, -2, -1, 0]), ...days(2, [-9, -2, -1, 0])], T);
-  assert.deepEqual(two.map((c) => [c.student.id, c.gap]), [[2, 6], [1, 4]]);
+  assert.deepEqual(two.map((c) => [c.student.id, c.gap]), []);
   assert.deepEqual(comebackChamps(four, [], T), []);
 });
 

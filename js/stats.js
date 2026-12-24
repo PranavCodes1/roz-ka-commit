@@ -150,15 +150,15 @@ export const milestoneByDays = (days) => MILESTONES.find((m) => m.days === days)
 export const COMEBACK = { minGap: STREAK_GRACE_DAYS + 1, minStreak: 1 };
 
 /**
- * If the contributor's CURRENT grace-aware streak is at least `minStreak` active days
- * and began right after a break of at least `minGap` inactive dates, following
+ * If the contributor's CURRENT grace-aware streak has reached `minStreak` active days,
+ * is still below the Consistent threshold, and began after a break of at least `minGap` inactive dates, following
  * earlier activity, return { streak, gap, since, before }. Otherwise null.
  * (Someone who has never been active before the streak is a newcomer, not a comeback.)
  */
 export function findComeback(days, today, { minGap = COMEBACK.minGap, minStreak = COMEBACK.minStreak } = {}) {
   const sorted = [...new Set(days)].filter((d) => d <= today).sort();
   const { current } = computeStreaks(sorted, today);
-  if (current < minStreak) return null;
+  if (current < minStreak || current >= CONSISTENT_MIN_DAYS) return null;
   const since = sorted[sorted.length - current]; // first day of the current streak
   const before = sorted[sorted.length - current - 1]; // last active day before the break
   if (!before) return null;

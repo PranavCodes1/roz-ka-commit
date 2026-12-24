@@ -130,8 +130,8 @@ are optional and do not replace the existing public profiles.
 2. They took a **break of 4 or more consecutive calendar days** with no activity, long enough for the Consistent streak
    to reset.
 3. They **commit again**, and one day is enough. They become a **Comeback champ** that day.
-4. The label stays while that grace-aware streak is current, including its 3-day inactivity grace. It ends when the
-   streak resets; another comeback can earn it again.
+4. The label disappears when the current streak reaches 3 active days and the Consistent tag appears. It can also
+   disappear if the streak resets before reaching 3 days. Another comeback can earn it again.
 
 Where it shows: a **Comeback champ** section listing everyone currently on a comeback (longest current run first), and
 a **Comeback champ** tag next to their names in the leaderboard. The section is **hidden when nobody qualifies**.
@@ -141,6 +141,7 @@ a **Comeback champ** tag next to their names in the leaderboard. The section is 
 | Activity | Comeback champ? |
 |---|---|
 | Commit Mon, nothing Tue–Fri, commit Sat | ✅ from Saturday |
+| Reach 3 active days after returning | ❌ Consistent replaces Comeback champ |
 | Commit Mon, nothing Tue–Thu, commit Fri | ❌ within the 3-day grace period |
 | First ever commits on Wed and Thu | ❌ a newcomer, not a comeback |
 | Came back Sat, then nothing Sun–Wed | ❌ after the grace period ends |
