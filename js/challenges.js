@@ -192,7 +192,7 @@ function renderChallengeCards() {
   const membershipByChallenge = new Map(state.memberships.map((m) => [m.challenge_id, m]));
   const category = (c) => c.origin === 'user' ? 'community'
     : /^Daily Commit Dash · /.test(c.title) ? 'daily'
-      : /^Weekly (5|7)-Day Streak Sprint · /.test(c.title) ? 'weekly' : 'platform';
+      : /^Weekly (?:[57]-Day Streak Sprint|7-Day (?:Duo|Squad) Streak) · /.test(c.title) ? 'weekly' : 'platform';
   const labels = { daily: 'Daily challenges', weekly: 'Weekly challenges', community: 'Community challenges', platform: 'Other RKC events', completed: 'Completed challenges' };
   const groups = { daily: [], weekly: [], community: [], platform: [], completed: [] };
   const search = byId('challengeSearch').value.trim().toLowerCase();
@@ -236,7 +236,7 @@ function renderChallengeCards() {
     const rewards = `<div class="small text-body-secondary mt-1">${esc(difficulty[0].toUpperCase() + difficulty.slice(1))} · RKC placement rewards: 1st +${c.first_place_points || 0} · 2nd +${c.second_place_points || 0} · 3rd +${c.third_place_points || 0} points per linked member</div>`;
     const ruleCopy = c.rule_type === 'hourly_commit' ? 'Make qualifying public commits in three distinct IST clock hours'
       : c.rule_type === 'deadline_commit' ? 'Make at least one qualifying commit before the deadline'
-      : c.rule_type === 'streak_days' ? `${c.target_active_days} consecutive active days per member · all members must qualify`
+      : c.rule_type === 'streak_days' ? `${c.target_active_days} consecutive active days per member${c.format === 'solo' ? '' : ' · team finishes when every member qualifies'}`
         : `${c.target_active_days} active days per accepted member`;
     return `<div class="col-lg-6"><article class="card h-100 challenge-card"><div class="card-body">
       <div class="d-flex justify-content-between align-items-start gap-2"><div><div class="d-flex gap-2 align-items-center mb-2"><span class="badge text-bg-${statusClass}">${esc(c.status)}</span><span class="badge text-bg-light border">${esc(format)}</span></div><h3 class="h5 fw-semibold">${esc(c.title)}</h3></div><span class="challenge-flag" aria-hidden="true">🏁</span></div>

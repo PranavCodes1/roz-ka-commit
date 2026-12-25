@@ -230,7 +230,7 @@ removes its competition data and rewards; deleted recurring daily/weekly challen
   start or finish up to about an hour after its scheduled time.
 - Approved contributors can publish community challenges immediately. They choose Solo/Duo/Squad, duration, visibility,
   difficulty, and one structured rule: at least one qualifying commit before a deadline, a target number of active days,
-  or (Solo only) consecutive active days. Rules are checked against linked RKC activity, not a free-form code-quality
+  or consecutive active days. Rules are checked against linked RKC activity, not a free-form code-quality
   review. Every accepted member must qualify for the team's result.
 - Apply [20261223_challenge_difficulty.sql](supabase/migrations/20261223_challenge_difficulty.sql) after the challenge
   migrations to strengthen future automated challenges. Daily challenges require qualifying public commits in three
@@ -240,6 +240,10 @@ removes its competition data and rewards; deleted recurring daily/weekly challen
   streak challenges for Duo and Squad. Each accepted member must complete their own consecutive streak within the
   challenge window. Only completed member streaks contribute to the team score. A team qualifies when every accepted
   member finishes, and the earliest team completion wins. Challenges still close at their scheduled deadline.
+- Apply [20261225_automatic_team_weekly.sql](supabase/migrations/20261225_automatic_team_weekly.sql) next to generate
+  separate weekly Solo, Duo and four-person Squad competitions. The hourly sync creates current and next week’s
+  challenges unless their recurrence keys were deleted. Invite teammates and have them accept before Monday for a
+  full seven-day streak. Every accepted member must qualify for the team to rank.
 - Solo entries have one player, Duo entries have two, and Squad entries use configured minimum/maximum sizes (2–10).
   Captains invite approved accounts. The challenge starts on schedule; invited members must accept to count toward a
   team, and every accepted member must meet the selected activity rule for an automated team result to qualify.
